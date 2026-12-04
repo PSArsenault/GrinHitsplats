@@ -1,0 +1,51 @@
+# GrinHitsplats changelog
+
+## 0.6.17 beta · First public beta
+
+This beta brings the current development build to CurseForge. Shadow Word: Pain ticks can follow enemies after a target change, and the last hit gets time to fade after a nameplate disappears. The Enemies switch now applies in every enabled group mode. Removed the development combat recorder, its saved variable, debug commands, and tracing hooks. Existing GrinHits settings carry forward.
+
+## Development history
+
+These entries cover the archived alpha builds. The early iterations below were local development versions.
+
+| Build | Changes |
+| --- | --- |
+| 0.6.17 | Added support for all eight ranks of Shadow Word: Pain in experimental mode, including extra ticks from Improved Shadow Word: Pain, target changes and resisted applications. Retained the last active hit for at least 0.9 seconds with a 0.4-second fade when the anchor permits. Removed the redundant grouped-enemies switch and migrated existing visibility settings. |
+| 0.6.16 | Added **Keep scrolling combat text** for players who use Blizzard feedback or a separate scrolling-text addon alongside hitsplats. |
+| 0.6.15 | Kept matched finishing hits associated with the original enemy as selection or hostility cleared. Handled impacts arriving through the original nameplate token. |
+| 0.6.14 | Drew isolated matches at full opacity on the next frame. Removed the fixed on-screen fallback and used recent, readable coordinates from the original nameplate when available. |
+| 0.6.13 | Extended the solo projectile window for delayed impacts and slower ranged swings. Confirmed an isolated earlier impact before matching the next attack. |
+| 0.6.12 | Paired same-frame swing and cast reports for solo shots. Refined the display of a matched finishing hit when its nameplate vanished. |
+| 0.6.11 | Paired duplicate target and nameplate impact reports, accepted unnamed harmful casts against an engaged solo target, and added temporary local diagnostics to investigate missed hits. |
+| 0.6.10 | Changed the default Fire swatch to a brighter orange. |
+| 0.6.9 | Added independent Solo, Party and Raid switches, native combat feedback in inactive modes, and the experimental outgoing damage matcher. Added a choice between avoided-attack labels and zero, and adjusted portrait placement. |
+| 0.6.8 | Filtered unrelated fights by default and added a switch to include damage in other players’ fights. |
+| 0.6.7 | Added color pickers for seven damage schools and the critical border, a palette reset, and a confirmed full settings reset. |
+| 0.6.6 | Combined settings into a scrolling page with an always-accessible preview. Showed both ordinary and critical sizes during a replay. |
+| 0.6.5 | Grouped appearance, visibility and preview controls. Supported mixed-school colors and applied spell-school colors to direct and periodic damage. |
+| 0.6.4 | Added a self-contained settings preview that works without a visible nameplate. |
+| 0.6.3 | World previews use the enabled enemy, friendly and self anchors and honor current visibility settings. |
+| 0.6.2 | Shuffled preview examples so each enabled school appears before the sample sequence repeats. |
+| 0.6.1 | Added optional school-based damage colors alongside the existing heal and avoidance colors. |
+| 0.6.0 | Added independent enemy, friendly and self visibility, feedback on multiple visible nameplates, and the player portrait or personal nameplate as the self anchor. |
+| 0.5.0 | Added four selectable styles. Shaded became the default, alongside Original, Starburst and Round. |
+| 0.4.15 | Added directional edge shading and a more irregular silhouette to separate overlapping splats from each other and the scene. |
+| 0.4.14 | Added a dedicated critical fill so the colored border stays continuous. |
+| 0.4.13 | Increased clearance between critical numbers and the outline. |
+| 0.4.12 | Reworked the silhouette toward a square with uneven spikes while retaining equal width and height. |
+| 0.4.11 | Reduced burst sizes and revised the compact, rounded pixel shape. |
+| 0.4.10 | Restored equal width and height as numbers change size. |
+| 0.4.9 | Added width tiers for readable amounts and space for four digits when the amount is restricted. |
+| 0.4.8 | Widened the burst and revised the artwork to fit longer numbers. |
+| 0.4.7 | Spread the four positions in the cluster and revised the sprite masks. |
+| 0.4.6 | Darkened the palette, increased numeral size, and revised the fill and outline. |
+| 0.4.5 | Removed the position measurement that could fail on restricted nameplate regions and interrupt rendering. |
+| 0.4.4 | Replaced geometry strips with original pixel textures. Introduced the first experiment with retaining a finishing hit after its nameplate disappeared. |
+| 0.4.3 | Added finer pixel numerals to improve readability in tight clusters. |
+| 0.4.2 | Added an original pixel-number font for sharper damage values. |
+| 0.4.1 | Renamed the addon to GrinHitsplats, with the GrinHits folder and slash alias retained for existing users. |
+| 0.4.0 | Added the settings panel, size controls, independently adjustable critical enlargement, and repeating tests. Critical hits draw above other splats, and overflow prioritizes higher readable amounts. |
+| 0.3.1 | Arranged simultaneous hits in a compact diamond cluster. |
+| 0.3.0 | Added critical-hit styling and management of Blizzard floating combat text while hitsplats are enabled. |
+| 0.2.0 | Attached live feedback to visible unit nameplates and cleared it when plates were removed or recycled. |
+| 0.1.0 | First playable build. Displayed incoming and selected-target combat feedback with separate colors for damage, healing and avoids, and up to four active hits per unit. |

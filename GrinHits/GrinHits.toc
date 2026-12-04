@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: GrinHitsplats
+## Notes: Customizable pixel hitsplats for damage, healing and avoided attacks.
+## Author: Grinikth
+## Version: 0.6.17
+## SavedVariables: GrinHitsDB
+## IconTexture: Interface\Icons\Ability_Warrior_SavageBlow
+Logic.lua
+Pain.lua
+BlizzardText.lua
+GrinHits.lua
+Settings.lua
