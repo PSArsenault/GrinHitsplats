@@ -1,4 +1,8 @@
-# GrinHitsplats changelog
+# GrinSplats changelog
+
+## Unreleased
+
+Renamed to GrinSplats. Updated project and support links; retained existing settings and command aliases. Added /grinsplats.
 
 ## Unreleased
 
@@ -47,7 +51,7 @@ These entries cover the archived alpha builds. The early iterations below were l
 | 0.4.4 | Replaced geometry strips with original pixel textures. Introduced the first experiment with retaining a finishing hit after its nameplate disappeared. |
 | 0.4.3 | Added finer pixel numerals to improve readability in tight clusters. |
 | 0.4.2 | Added an original pixel-number font for sharper damage values. |
-| 0.4.1 | Renamed the addon to GrinHitsplats, with the GrinHits folder and slash alias retained for existing users. |
+| 0.4.1 | Renamed the addon to GrinSplats, with the GrinHits folder and slash alias retained for existing users. |
 | 0.4.0 | Added the settings panel, size controls, independently adjustable critical enlargement, and repeating tests. Critical hits draw above other splats, and overflow prioritizes higher readable amounts. |
 | 0.3.1 | Arranged simultaneous hits in a compact diamond cluster. |
 | 0.3.0 | Added critical-hit styling and management of Blizzard floating combat text while hitsplats are enabled. |

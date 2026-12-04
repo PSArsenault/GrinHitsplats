@@ -442,7 +442,7 @@ local function preview(sampleAnchor,firstSchool)
         else
             local count=sampleLocations(card,card==critSchool)
             if i==1 and count==0 then
-                print('|cffffcc55GrinHitsplats:|r No visible preview anchors match your current settings.')
+                print('|cffffcc55GrinSplats:|r No visible preview anchors match your current settings.')
             end
         end
         if i<#cards then C_Timer.After(.45,function() step(i+1) end)
@@ -451,7 +451,7 @@ local function preview(sampleAnchor,firstSchool)
     step(1)
 end
 H.PreviewInPanel=preview
-local function say(msg) print('|cffffcc55GrinHitsplats:|r '..msg) end
+local function say(msg) print('|cffffcc55GrinSplats:|r '..msg) end
 local demoTimer
 function H.SetScale(value)
     GrinHitsDB.scale=math.max(.6,math.min(2,tonumber(value) or 1))
@@ -912,14 +912,15 @@ events:SetScript('OnEvent',function(self,event,...)
         if lanes.target.plate then lanes.target.lingering=true end
     else clearAll() end
 end)
-SLASH_GRINHITS1='/grinhitsplats'
+SLASH_GRINHITS1='/grinsplats'
 SLASH_GRINHITS2='/grinhits'
+SLASH_GRINHITS3='/grinhitsplats'
 SlashCmdList.GRINHITS=function(input)
     local cmd,arg=input:lower():match('^%s*(%S*)%s*(.-)%s*$')
     if cmd=='' or cmd=='settings' then H.OpenSettings()
     elseif cmd=='test' and (arg=='on' or arg=='off') then H.SetTestMode(arg=='on')
     elseif cmd=='test' then preview()
-    elseif cmd=='unlock' then say('Live hits follow nameplates now. Use /grinhitsplats offset -32 to adjust height.')
+    elseif cmd=='unlock' then say('Live hits follow nameplates now. Use /grinsplats offset -32 to adjust height.')
     elseif cmd=='lock' then lock(false)
     elseif cmd=='on' or cmd=='off' then H.SetDisplayOption('enabled',cmd=='on'); if H.RefreshGroupSettings then H.RefreshGroupSettings() end; say(cmd)
     elseif cmd=='scale' and tonumber(arg) then

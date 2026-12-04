@@ -6,4 +6,4 @@ Run `python artwork/build_sprites.py` and `python artwork/build_legacy_styles.py
 
 The active numeric font is assembled from digit grids by `python artwork/build_font.py` using fontTools. In the first-beta check its glyph outlines, character mapping, and metrics matched the shipped fine font. The older bundled font matches the copy in the 0.4.2 development archive.
 
-The project avatar uses GrinHitsplats' Shaded artwork and its numeric font. The gallery contains crops from the author's WoW screenshots.
+The project avatar uses GrinSplats' Shaded artwork and its numeric font. The gallery contains crops from the author's WoW screenshots.
