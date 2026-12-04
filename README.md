@@ -2,7 +2,9 @@
 
 GrinHitsplats displays damage, healing, and avoided attacks as pixel-art hitsplats in World of Warcraft: Forever. Open **Settings → AddOns → GrinHitsplats** or type **/grinhits**.
 
-![An enemy takes a critical hit](media/critical-hit.png) ![Incoming combat feedback on the player portrait](media/player-portrait.png)
+| Your character | Friendly unit | Enemy |
+| --- | --- | --- |
+| ![Incoming hits on the player portrait](media/player-portrait.png) | ![A critical hit on a friendly unit](media/critical-hit.png) | ![Damage and an avoided attack on an enemy](media/enemy-hits.png) |
 
 Choose a style, adjust normal and critical sizes independently, and pick colors for each spell school and the critical border. Four overlapping hits form a compact cluster. Critical hits draw in front. Avoided hits can display the outcome or a blue zero.
 
