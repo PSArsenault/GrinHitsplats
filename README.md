@@ -8,9 +8,9 @@ GrinHitsplats displays damage, healing, and avoided attacks as pixel-art hitspla
 
 Choose a style, adjust normal and critical sizes independently, and pick colors for each spell school and the critical border. Four overlapping hits form a compact cluster. Critical hits draw in front. Avoided hits can display the outcome or a blue zero.
 
-| Shaded (default) | Original | Starburst | Round |
+| Shaded (default) | Stepped | Starburst | Round |
 | --- | --- | --- | --- |
-| ![Shaded](media/style-shaded.png) | ![Original](media/style-original.png) | ![Starburst](media/style-starburst.png) | ![Round](media/style-round.png) |
+| ![Shaded](media/style-shaded.png) | ![Stepped](media/style-stepped.png) | ![Starburst](media/style-starburst.png) | ![Round](media/style-round.png) |
 
 ## Visibility
 

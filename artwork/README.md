@@ -1,6 +1,6 @@
 # Artwork sources
 
-The Shaded silhouette is drawn from a polygon with directional edge shading. The Original silhouette uses the eleven band widths from the first build. Starburst and Round use the addon's archived 0.4.4 and 0.4.11 silhouettes, respectively. The two TGA files here are the input masks from those development archives.
+The Shaded silhouette is drawn from a polygon with directional edge shading. The Stepped silhouette uses the eleven band widths from the first build. Starburst and Round use the addon's archived 0.4.4 and 0.4.11 silhouettes, respectively. The two TGA files here are the input masks from those development archives.
 
 Run `python artwork/build_sprites.py` and `python artwork/build_legacy_styles.py` with Pillow installed to regenerate the 12 runtime textures. The first-beta review reproduced all 12 pixel for pixel.
 

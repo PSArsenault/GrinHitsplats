@@ -91,7 +91,7 @@ local offsets={{0,16},{-21,0},{0,-16},{21,0}}
 local clusterDrop=20
 local numberFont='Interface\\AddOns\\GrinHits\\GrinPixelNumbersFine.ttf'
 local artPath='Interface\\AddOns\\GrinHits\\'
-H.styles={{'Splat','Shaded'},{'Classic','Original'},{'Star','Starburst'},{'Round','Round'}}
+H.styles={{'Splat','Shaded'},{'Classic','Stepped'},{'Star','Starburst'},{'Round','Round'}}
 function H.SetStyle(id)
     for _,entry in ipairs(H.styles) do
         if entry[1]==id then GrinHitsDB.style=id; return end

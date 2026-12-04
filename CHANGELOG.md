@@ -1,5 +1,9 @@
 # GrinHitsplats changelog
 
+## Unreleased
+
+The second hitsplat style is now called **Stepped**. Existing selections carry forward.
+
 ## 0.6.17 beta · First public beta
 
 This beta brings the current development build to CurseForge. Shadow Word: Pain ticks can follow enemies after a target change, and the last hit gets time to fade after a nameplate disappears. The Enemies switch now applies in every enabled group mode. Removed the development combat recorder, its saved variable, debug commands, and tracing hooks. Existing GrinHits settings carry forward.
@@ -28,7 +32,7 @@ These entries cover the archived alpha builds. The early iterations below were l
 | 0.6.2 | Shuffled preview examples so each enabled school appears before the sample sequence repeats. |
 | 0.6.1 | Added optional school-based damage colors alongside the existing heal and avoidance colors. |
 | 0.6.0 | Added independent enemy, friendly and self visibility, feedback on multiple visible nameplates, and the player portrait or personal nameplate as the self anchor. |
-| 0.5.0 | Added four selectable styles. Shaded became the default, alongside Original, Starburst and Round. |
+| 0.5.0 | Added four selectable styles. Shaded became the default alongside three alternate silhouettes. |
 | 0.4.15 | Added directional edge shading and a more irregular silhouette to separate overlapping splats from each other and the scene. |
 | 0.4.14 | Added a dedicated critical fill so the colored border stays continuous. |
 | 0.4.13 | Increased clearance between critical numbers and the outline. |
