@@ -225,7 +225,7 @@ local function visibilityControls(page, updatePreview)
     local help = label(page, 'Check this if you use a scrolling combat text addon and want its messages alongside hitsplats.', 4, -284, 'GameFontHighlightSmall')
     help:SetWidth(320)
     help:SetJustifyH('LEFT')
-    label(page, 'Enable GrinHitsplats in', 0, -337, 'GameFontNormal')
+    label(page, 'Enable GrinSplats in', 0, -337, 'GameFontNormal')
     option('useSolo', 'Solo', 0, -359)
     option('useParty', 'Party', 100, -359)
     option('useRaid', 'Raid', 202, -359)
@@ -256,7 +256,7 @@ local function previewControls(page)
         test:SetEnabled(canPlay and H.IsActive())
         repeatCheck:SetEnabled(canPlay and H.IsActive())
         repeatCheck:SetChecked(H.testMode or false)
-        hint:SetText(db.enabled and 'Enable a unit to preview hitsplats.' or 'GrinHitsplats is turned off.')
+        hint:SetText(db.enabled and 'Enable a unit to preview hitsplats.' or 'GrinSplats is turned off.')
         hint:SetShown(not canPlay)
         if canPlay and not H.testMode then H.PreviewInPanel(canvas, firstSchool) end
     end
@@ -266,7 +266,7 @@ function H.CreateSettings()
     if panel then return end
     panel = CreateFrame('Frame', nil, UIParent)
     panel:Hide()
-    label(panel, 'GrinHitsplats', 16, -16, 'GameFontNormalLarge')
+    label(panel, 'GrinSplats', 16, -16, 'GameFontNormalLarge')
     local sidebar = CreateFrame('Frame', nil, panel)
     sidebar:SetPoint('TOPLEFT', 374, -54)
     sidebar:SetPoint('BOTTOMRIGHT', -16, 12)
@@ -291,7 +291,7 @@ function H.CreateSettings()
         updatePreview()
     end
     StaticPopupDialogs[resetDialog] = {
-        text='Restore all GrinHitsplats settings and colors to their defaults?',
+        text='Restore all GrinSplats settings and colors to their defaults?',
         button1='Reset settings', button2=CANCEL, timeout=0, whileDead=true, hideOnEscape=true,
         OnAccept=function()
             dismissPicker()
@@ -315,7 +315,7 @@ function H.CreateSettings()
         H.SetTestMode(false)
     end)
     if Settings and Settings.RegisterCanvasLayoutCategory then
-        category = Settings.RegisterCanvasLayoutCategory(panel, 'GrinHitsplats')
+        category = Settings.RegisterCanvasLayoutCategory(panel, 'GrinSplats')
         Settings.RegisterAddOnCategory(category)
     end
 end

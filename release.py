@@ -36,7 +36,7 @@ def build(ref):
                  for layer in ("Fill", "CritFill", "Border"))
     if any(name != Path(name).name for name in files) or set(files) != {p.name for p in ADDON.iterdir()}:
         raise ValueError("Unexpected or missing addon files. Review the package contents.")
-    path = ROOT / "dist" / f"GrinHitsplats-{version}.zip"
+    path = ROOT / "dist" / f"GrinSplats-{version}.zip"
     path.parent.mkdir(exist_ok=True)
     with ZipFile(path, "w") as archive:
         for name in sorted(files + ["LICENSE.txt"]):
@@ -57,9 +57,9 @@ def build(ref):
 def upload(path, version, channel):
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     notes = changelog.split("\n## ", 2)[1].split("\n", 1)[1].strip()
-    metadata = {"displayName": f"GrinHitsplats {version}", "releaseType": channel,
+    metadata = {"displayName": f"GrinSplats {version}", "releaseType": channel,
                 "gameVersionNames": [GAME_VERSION], "changelogType": "markdown",
-                "changelog": notes + "\n\n[Full changelog](https://github.com/PSArsenault/GrinHitsplats/blob/main/CHANGELOG.md)"}
+                "changelog": notes + "\n\n[Full changelog](https://github.com/PSArsenault/GrinSplats/blob/main/CHANGELOG.md)"}
     boundary = uuid.uuid4().hex
     header = (f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n'
               f'Content-Type: application/json\r\n\r\n{json.dumps(metadata)}\r\n'
@@ -72,7 +72,7 @@ def upload(path, version, channel):
                  "Content-Type": f"multipart/form-data; boundary={boundary}"})
     with urllib.request.urlopen(request, timeout=120) as response:
         file_id = int(json.load(response)["id"])
-    print(f"CurseForge file: https://www.curseforge.com/wow/addons/grinhitsplats/files/{file_id}")
+    print(f"CurseForge file: https://www.curseforge.com/wow/addons/grinsplats/files/{file_id}")
 
 
 if __name__ == "__main__":

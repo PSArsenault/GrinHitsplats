@@ -1,6 +1,6 @@
-# GrinHitsplats
+# GrinSplats
 
-GrinHitsplats displays damage, healing, and avoided attacks as pixel-art hitsplats in World of Warcraft: Forever. Open **Settings → AddOns → GrinHitsplats** or type **/grinhits**.
+GrinSplats displays damage, healing, and avoided attacks as pixel-art hitsplats in World of Warcraft: Forever. Open **Settings → AddOns → GrinSplats** or type **/grinhits**.
 
 | Your character | Friendly unit | Enemy |
 | --- | --- | --- |
@@ -20,10 +20,14 @@ Enemy and friendly hits follow visible nameplates. Incoming hits and heals can a
 
 ## Installation and feedback
 
-Install via CurseForge or extract the release ZIP into the Forever client's `Interface/AddOns` directory. The folder is named `GrinHits` for compatibility with previous settings. Use `/grinhitsplats` or `/grinhits` to open the controls.
+Install via CurseForge or extract the release ZIP into the Forever client's `Interface/AddOns` directory. The folder is named `GrinHits` for compatibility with previous settings. Use `/grinsplats` or `/grinhits` to open the controls.
 
-Include the addon version, group mode, and experimental-filter setting in a bug report. [Report an issue](https://github.com/PSArsenault/GrinHitsplats/issues) · [Full changelog](CHANGELOG.md) · [CurseForge project](https://www.curseforge.com/wow/addons/grinhitsplats)
+Include the addon version, group mode, and experimental-filter setting in a bug report. [Report an issue](https://github.com/PSArsenault/GrinSplats/issues) · [Full changelog](CHANGELOG.md) · [CurseForge project](https://www.curseforge.com/wow/addons/grinsplats)
 
 ## Report a problem or request help
 
-Use the [issue forms](https://github.com/PSArsenault/GrinHitsplats/issues/new/choose) for bugs, feature requests and questions. See [support guidance](.github/SUPPORT.md) for details and privacy precautions. CurseForge comments are for casual feedback.
+Use the [issue forms](https://github.com/PSArsenault/GrinSplats/issues/new/choose) for bugs, feature requests and questions. See [support guidance](.github/SUPPORT.md) for details and privacy precautions. CurseForge comments are for casual feedback.
+
+## Name and command compatibility
+
+Formerly GrinHitsplats. Use `/grinsplats` to open settings. `/grinhitsplats` and `/grinhits` remain aliases. The internal `GrinHits` folder and saved settings identifiers are retained for upgrades.

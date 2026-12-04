@@ -968,3 +968,5 @@ H.SetDisplayOption('keepScrollingText',true)
 assert(values.floatingCombatTextCombatDamage_v2=='0' and not GrinHitsDB.nativeDamageBackup)
 ''')
 print('PASS: scrolling combat text coexistence, final-hit replays, group modes, rendering and settings')
+
+lua.execute("assert(SLASH_GRINHITS1 == '/grinsplats' and SLASH_GRINHITS3 == '/grinhitsplats')")

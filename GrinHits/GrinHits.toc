@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: GrinHitsplats
+## Title: GrinSplats
 ## Notes: Customizable pixel hitsplats for damage, healing and avoided attacks.
 ## Author: Grinikth
 ## Version: 0.6.17
