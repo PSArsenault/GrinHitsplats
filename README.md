@@ -23,3 +23,7 @@ Enemy and friendly hits follow visible nameplates. Incoming hits and heals can a
 Install via CurseForge or extract the release ZIP into the Forever client's `Interface/AddOns` directory. The folder is named `GrinHits` for compatibility with previous settings. Use `/grinhitsplats` or `/grinhits` to open the controls.
 
 Include the addon version, group mode, and experimental-filter setting in a bug report. [Report an issue](https://github.com/PSArsenault/GrinHitsplats/issues) · [Full changelog](CHANGELOG.md) · [CurseForge project](https://www.curseforge.com/wow/addons/grinhitsplats)
+
+## Report a problem or request help
+
+Use the [issue forms](https://github.com/PSArsenault/GrinHitsplats/issues/new/choose) for bugs, feature requests and questions. See [support guidance](.github/SUPPORT.md) for details and privacy precautions. CurseForge comments are for casual feedback.
