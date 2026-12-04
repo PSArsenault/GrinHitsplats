@@ -1,12 +1,30 @@
 # GrinSplats changelog
 
-## Unreleased
+## 0.6.18 beta
 
-Renamed to GrinSplats. Updated project and support links; retained existing settings and command aliases. Added /grinsplats.
+Open the renamed GrinSplats settings with `/grinsplats`. The previous commands and saved settings still work.
 
-## Unreleased
+Settings opens on General, followed by Damage, Healing, Position and Profiles. The preview and test controls stay on the right, and switching tabs keeps a running test going.
+
+Added **Show damage** alongside the independent healing switch. Turning it off hides damage and avoided attacks in combat and previews. Existing characters and older settings strings start with damage enabled.
+
+Healing fonts now default to **Same as Damage hitsplats**. Existing font choices carry over. Stepped hits and Starburst crits have more space around their numbers. Both preview loops occasionally send five hits in quick succession to demonstrate how the four largest amounts stay visible.
+
+Added account-wide named profiles and settings sharing under **Profiles**. Export and Import open a centered dialog with a large, scrollable text field. Each character starts with the previous shared setup and saves subsequent changes independently. Loading or applying an import updates the current character.
+
+Static and nameplate/portrait tests can loop independently or together. Damage, Healing, and Both select the sample type. Test hits use staggered, randomized timing. Added separate horizontal and vertical placement controls for enemy, friendly, and self splats.
+
+The damage and healing font dropdowns offer built-in Blizzard fonts alongside Grin Pixel (Default). Existing WoW UI selections carry over as Arial Narrow.
+
+Damage and healing now have separate settings and independent number fonts. Heals can appear as a Plus (default), Spark, or Heart. Players can preview damage, healing, or both.
+
+Spark has a wider center and a thinner outline to give four-digit heals more room.
+
+Spell-school swatches unlock when damage coloring is enabled. The healing fill, damage crit border, and healing crit border each have an enabled-by-default toggle and an always-editable swatch. Critical damage and healing also have separate size increases. Existing profiles inherit their previous shared critical settings for both types. Disabling the healing color gives heals a neutral gray fill.
 
 The second hitsplat style is now called **Stepped**. Existing selections carry forward.
+
+In normal mode, a reported killing hit on a recently engaged enemy can still display when the enemy's threat and hostility have cleared. Duplicate target and nameplate reports from the same frame draw once.
 
 ## 0.6.17 beta · First public beta
 

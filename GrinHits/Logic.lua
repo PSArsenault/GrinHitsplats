@@ -13,7 +13,7 @@ function H.GroupKey()
     return 'useSolo'
 end
 function H.IsActive()
-    return GrinHitsDB and GrinHitsDB.enabled and GrinHitsDB[H.groupKey or H.GroupKey()]~=false
+    return GrinHitsCharDB and GrinHitsCharDB.enabled and GrinHitsCharDB[H.groupKey or H.GroupKey()]~=false
 end
 local avoids={MISS='Miss',DODGE='Dodge',PARRY='Parry',IMMUNE='Immune',EVADE='Evade',
     RESIST='Resist',ABSORB='Absorb',BLOCK='Block',DEFLECT='Deflect',REFLECT='Reflect'}

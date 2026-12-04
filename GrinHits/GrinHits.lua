@@ -1,7 +1,9 @@
 local _, H = ...
 local lanes,unlocked={},false
 local defaults={enabled=true,player=true,target='all',friendly=true,selfAnchor='portrait',healing=true,scale=1,largeCrits=false,critScale=1.3,plateOffset=-32,style='Splat',schoolColors=false,otherFights=false,
-    useSolo=true,useParty=false,useRaid=false,personalOnly=false,zeroAvoids=false,keepScrollingText=false}
+    useSolo=true,useParty=false,useRaid=false,personalOnly=false,zeroAvoids=false,keepScrollingText=false,damage=true,
+    healStyle='Heal',useHealColor=true,useCritBorder=true}
+local neutralHeal={.56,.56,.56}
 local colors={hit={.62,.045,.04},avoid={.08,.25,.72},heal={.55,.18,.72}}
 H.schools={
     {mask=1, name='Physical', color=colors.hit},
@@ -12,7 +14,12 @@ H.schools={
     {mask=32, name='Shadow', color={.27,.13,.43}},
     {mask=64, name='Arcane', color={.69,.16,.48}},
 }
-local defaultColors={critBorder={1,.78,.18}}
+H.critOptions={
+    damage={border='useCritBorder',color='critBorder',enlarge='largeCrits',scale='critScale'},
+    healing={border='useHealCritBorder',color='healCritBorder',enlarge='largeHealCrits',scale='healCritScale'},
+}
+local gold={1,.78,.18}
+local defaultColors={heal=colors.heal,critBorder=gold,healCritBorder=gold}
 for _,school in ipairs(H.schools) do defaultColors[school.mask]=school.color end
 local palette={}
 local function validChannel(value)
@@ -21,11 +28,11 @@ end
 local function loadPalette()
     palette={}
     for key,default in pairs(defaultColors) do
-        local custom=GrinHitsDB.palette[key]
+        local custom=GrinHitsCharDB.palette[key]
         if type(custom)=='table' and validChannel(custom[1]) and validChannel(custom[2]) and validChannel(custom[3]) then
             palette[key]=custom
         else
-            GrinHitsDB.palette[key]=nil
+            GrinHitsCharDB.palette[key]=nil
             palette[key]=default
         end
     end
@@ -49,54 +56,123 @@ local function damageColor(schoolMask)
     return palette[mask]
 end
 function H.GetPaletteColor(key)
-    if key=='critBorder' then return palette.critBorder end
+    if defaultColors[key] then return palette[key] end
     return damageColor(key)
 end
 
+local artPath='Interface\\AddOns\\GrinHits\\'
+local normalBorder={.04,.025,.025}
+local function paintSlot(s)
+    local db=GrinHitsCharDB
+    local healing=s.kind=='heal'
+    local style=healing and db.healStyle or db.style
+    local options=healing and H.critOptions.healing or H.critOptions.damage
+    local trim=s.isCrit and db[options.border]
+    if style~=s.artStyle then
+        s.border[1]:SetTexture(artPath..style..'Border.tga','CLAMP','CLAMP','NEAREST')
+    end
+    if style~=s.artStyle or trim~=s.critTrim then
+        local layer=trim and 'CritFill.tga' or 'Fill.tga'
+        s.fill[1]:SetTexture(artPath..style..layer,'CLAMP','CLAMP','NEAREST')
+    end
+    s.artStyle,s.critTrim=style,trim
+    local diameter=s.baseSize+(trim and 6 or 0)
+    if style=='Spark' or style=='Classic' or (style=='Star' and trim) then diameter=diameter+4 end
+    s:SetSize(diameter,diameter)
+    s:SetScale(s.isCrit and db[options.enlarge] and db[options.scale] or 1)
+    local color=colors[s.kind]
+    if healing then color=db.useHealColor and palette.heal or neutralHeal
+    elseif db.schoolColors and s.damageSchool then color=damageColor(s.damageSchool) end
+    local border=trim and palette[options.color] or normalBorder
+    s.border[1]:SetVertexColor(border[1],border[2],border[3],1)
+    s.fill[1]:SetVertexColor(color[1],color[2],color[3],1)
+end
 local function refreshPalette()
     loadPalette()
     for _,lane in pairs(lanes) do
         for _,slot in ipairs(lane.slots) do
-            if slot.active and slot.damageSchool then
-                local color=damageColor(slot.damageSchool)
-                slot.fill[1]:SetVertexColor(color[1],color[2],color[3],1)
-            end
-            if slot.active and slot.isCrit then
-                local color=palette.critBorder
-                slot.border[1]:SetVertexColor(color[1],color[2],color[3],1)
-            end
+            if slot.active then paintSlot(slot) end
         end
     end
 end
 
 function H.SetPaletteColor(key,r,g,b)
+    if not defaultColors[key] or (type(key)=='number' and not GrinHitsCharDB.schoolColors) then return end
     if not (validChannel(r) and validChannel(g) and validChannel(b)) then return end
     local current=palette[key]
     if r==current[1] and g==current[2] and b==current[3] then return end
     local original=defaultColors[key]
     if r==original[1] and g==original[2] and b==original[3] then
-        GrinHitsDB.palette[key]=nil
+        GrinHitsCharDB.palette[key]=nil
     else
-        GrinHitsDB.palette[key]={r,g,b}
+        GrinHitsCharDB.palette[key]={r,g,b}
     end
     refreshPalette()
 end
 
 function H.ResetColors()
-    GrinHitsDB.palette={}
+    GrinHitsCharDB.palette={}
     refreshPalette()
 end
 -- Tight diamond: silhouettes overlap while the number centres stay distinct.
 local offsets={{0,16},{-21,0},{0,-16},{21,0}}
 local clusterDrop=20
 local numberFont='Interface\\AddOns\\GrinHits\\GrinPixelNumbersFine.ttf'
-local artPath='Interface\\AddOns\\GrinHits\\'
 H.styles={{'Splat','Shaded'},{'Classic','Stepped'},{'Star','Starburst'},{'Round','Round'}}
-function H.SetStyle(id)
-    for _,entry in ipairs(H.styles) do
-        if entry[1]==id then GrinHitsDB.style=id; return end
+H.healStyles={{'Heal','Plus'},{'Spark','Spark'},{'Heart','Heart'}}
+H.fonts={{'pixel','Grin Pixel (Default)'}}
+local fontFiles={pixel=numberFont}
+local function loadFonts()
+    if fontFiles.wow then return end
+    local labels={['arialn.ttf']='Arial Narrow',['frizqt__.ttf']='Friz Quadrata',
+        ['morpheus.ttf']='Morpheus',['skurri.ttf']='Skurri'}
+    local native={}
+    local function add(path)
+        if type(path)~='string' then return end
+        local name=path:lower():match('^fonts[/\\]([^/\\]+%.ttf)$')
+        if not name then return end
+        local id=name=='arialn.ttf' and 'wow' or name
+        if fontFiles[id] then return end
+        fontFiles[id]=path
+        native[#native+1]={id,labels[name] or path:sub(7,-5)}
     end
-    GrinHitsDB.style='Splat'
+    add('Fonts\\ARIALN.TTF') -- Existing WoW UI selections use this face.
+    add(STANDARD_TEXT_FONT)
+    add(UNIT_NAME_FONT)
+    add(DAMAGE_TEXT_FONT)
+    if GetFonts then
+        for _,name in ipairs(GetFonts()) do
+            local font=_G[name]
+            if font and font.GetFont then add(H.Plain(font:GetFont())) end
+        end
+    end
+    local locale=GetLocale and GetLocale() or 'enUS'
+    if locale~='koKR' and locale~='zhCN' and locale~='zhTW' and locale~='ruRU' then
+        add('Fonts\\FRIZQT__.TTF')
+        add('Fonts\\MORPHEUS.TTF')
+        add('Fonts\\SKURRI.TTF')
+    end
+    table.sort(native,function(a,b) return a[2]<b[2] end)
+    for _,entry in ipairs(native) do H.fonts[#H.fonts+1]=entry end
+end
+local function selectChoice(key,choices,id)
+    for _,entry in ipairs(choices) do
+        if entry[1]==id then GrinHitsCharDB[key]=id; return end
+    end
+    GrinHitsCharDB[key]=choices[1][1]
+end
+function H.SetStyle(id)
+    selectChoice('style',H.styles,id)
+end
+function H.SetHealStyle(id)
+    selectChoice('healStyle',H.healStyles,id)
+end
+function H.SetNumberFont(key,id)
+    if key=='healFont' and id=='damage' then
+        GrinHitsCharDB.healFont=id
+    elseif key=='damageFont' or key=='healFont' then
+        selectChoice(key,H.fonts,id)
+    end
 end
 local function text(parent,font)
     return parent:CreateFontString(nil,'OVERLAY',font or 'GameFontHighlightSmall')
@@ -106,6 +182,7 @@ local function clear(lane)
     lane:SetScript('OnUpdate',nil)
     lane.preview=false; lane.plate=nil; lane.plateToken=nil; lane.lingering=false
     lane.position=nil; lane.finishing=false; lane.lastSlot=false
+    lane.anchorGroup=nil; lane.portraitAnchor=false
     lane.next=1
     if not unlocked then lane.label:Hide() end
 end
@@ -142,26 +219,52 @@ local function samplePosition(plate,position)
     position.x,position.y,position.at,position.plate=x*scale,y*scale,GetTime(),plate
     return position
 end
-local function placeAtPosition(lane,position)
+local function anchorOffsets(group,portrait)
+    local shift=GrinHitsCharDB.unitOffsets[group]
+    return shift.x,shift.y+(portrait and clusterDrop or GrinHitsCharDB.plateOffset)
+end
+local function limitOffset(value)
+    return math.max(-150,math.min(150,math.floor((tonumber(value) or 0)+.5)))
+end
+local function positionOnUnit(lane)
+    local x,y=anchorOffsets(lane.anchorGroup,lane.portraitAnchor)
+    lane:ClearAllPoints()
+    lane:SetPoint('CENTER',lane.plate,'CENTER',x,y)
+end
+function H.SetUnitOffset(group,axis,value)
+    local shift=GrinHitsCharDB.unitOffsets[group]
+    if not shift or (axis~='x' and axis~='y') then return end
+    value=limitOffset(value)
+    if shift[axis]==value then return end
+    shift[axis]=value
+    for _,lane in pairs(lanes) do
+        if lane.anchorGroup==group and lane.plate and not lane.lingering
+            and (lane.portraitAnchor or getPlate(lane.unit)==lane.plate) then
+            positionOnUnit(lane)
+        end
+    end
+end
+local function placeAtPosition(lane,position,group)
     if not position or GetTime()-position.at>positionLifetime or not readablePlate(position.plate) then return false end
     -- SetPoint offsets use the moving frame's units. Both live lanes and the
-    -- final-hit lane inherit UIParent's scale and use the same vertical offset.
-    local scale=UIParent:GetEffectiveScale()*GrinHitsDB.scale
+    -- final-hit lane inherit UIParent's scale and use the same group offsets.
+    local scale=UIParent:GetEffectiveScale()*GrinHitsCharDB.scale
     lane:ClearAllPoints()
-    lane:SetPoint('CENTER',UIParent,'BOTTOMLEFT',position.x/scale,position.y/scale+GrinHitsDB.plateOffset)
+    local x,y=anchorOffsets(group,false)
+    lane:SetPoint('CENTER',UIParent,'BOTTOMLEFT',position.x/scale+x,position.y/scale+y)
     lane.position=nil; lane.plate=nil; lane.plateToken=nil; lane.lingering=true
     return true
 end
 local function liveAnchor(unit)
     if unit=='player' then
-        local plate=GrinHitsDB.selfAnchor=='body' and getPlate(unit)
+        local plate=GrinHitsCharDB.selfAnchor=='body' and getPlate(unit)
         if plate then return plate,false end
         local portrait=playerPortrait()
         if portrait then return portrait,true end
     end
     return getPlate(unit),false
 end
-local function anchor(lane,preview)
+local function anchor(lane,preview,group)
     if lane.fixedAnchor then
         lane.preview=preview or false
         return true
@@ -170,10 +273,11 @@ local function anchor(lane,preview)
     if not plate then return false end
     if lane.lingering or (lane.plate and lane.plate~=plate) then clear(lane) end
     lane.preview=preview or false
-    lane:ClearAllPoints()
+    lane.anchorGroup=group
+    lane.portraitAnchor=isPortrait
     lane.plate=plate
     lane.plateToken=not isPortrait and plateUnit(plate) or nil
-    lane:SetPoint('CENTER',plate,'CENTER',0,isPortrait and clusterDrop or GrinHitsDB.plateOffset)
+    positionOnUnit(lane)
     return true
 end
 local function finishLane(lane)
@@ -182,7 +286,7 @@ local function finishLane(lane)
     if lane.preview or lane.unit=='player' or not last or not last.active or GetTime()-last.started>=1.25 then
         clear(lane); return
     end
-    if not placeAtPosition(lane,lane.position) then
+    if not placeAtPosition(lane,lane.position,lane.anchorGroup) then
         -- A UIParent-owned splat can keep its existing anchor after the plate
         -- hides. Never measure that anchor. Plate reassignment cancels it.
         if not lane.plate or not lane.plateToken or H.Plain(lane.plate:IsForbidden())~=false then
@@ -248,9 +352,9 @@ local function createLane(unit,x,y,title,fixedAnchor)
     lane:SetMovable(true); lane:RegisterForDrag('LeftButton'); lane:EnableMouse(false)
     lane:SetBackdrop({bgFile='Interface\\Buttons\\WHITE8X8'})
     lane:SetBackdropColor(0,0,0,0)
-    local pos=GrinHitsDB.positions[unit]
+    local pos=GrinHitsCharDB.positions[unit]
     lane:SetPoint('CENTER',fixedAnchor or UIParent,'CENTER',pos and pos.x or x,pos and pos.y or y)
-    lane:SetScale(GrinHitsDB.scale)
+    lane:SetScale(GrinHitsCharDB.scale)
     lane.label=text(lane); lane.label:SetPoint('TOP',0,0); lane.label:SetText(title); lane.label:Hide()
     lane.slots={}; lane.next=1
     for i,offset in ipairs(offsets) do
@@ -258,7 +362,8 @@ local function createLane(unit,x,y,title,fixedAnchor)
     end
     lanes[unit]=lane
 end
-local function show(unit,kind,amount,crit,preview,schoolMask,personalHit,alreadyPlaced)
+local function show(unit,kind,amount,crit,preview,schoolMask,personalHit,alreadyPlaced,group)
+    if (kind=='heal' and not GrinHitsCharDB.healing) or (kind~='heal' and not GrinHitsCharDB.damage) then return 'hidden type' end
     local lane=lanes[unit]; if not lane then return 'no lane' end
     -- Preserve a finishing target splat when the player immediately hits the
     -- next mob. Reuse at most four spare lanes across rapid target changes.
@@ -271,45 +376,31 @@ local function show(unit,kind,amount,crit,preview,schoolMask,personalHit,already
         else createLane(unit,0,0,'') end
         lanes[spare],lane=lane,lanes[unit]
     end
-    if not alreadyPlaced and not anchor(lane,preview) then return 'no visible anchor' end
+    if not alreadyPlaced and not anchor(lane,preview,personalHit and 'enemy' or group) then return 'no visible anchor' end
     local index=H.ChooseSlot(lane.slots,amount,GetTime(),lane.next)
     if not index then return 'four larger hits visible' end
     local s=lane.slots[index]; lane.next=index%4+1
     local readable=H.Plain(amount)
-    local numericAvoid=kind=='avoid' and GrinHitsDB.zeroAvoids
+    local numericAvoid=kind=='avoid' and GrinHitsCharDB.zeroAvoids
     s.rank=type(readable)=='number' and readable or nil
     -- Restricted amounts get enough space for four digits without inspecting them.
     local diameter=numericAvoid and 26 or 42
     if type(readable)=='number' then
         if readable<100 then diameter=26 elseif readable<1000 then diameter=34 end
     end
-    local useCritFill=crit and kind~='avoid' or false
-    local style=GrinHitsDB.style
-    if s.artStyle~=style then
-        s.border[1]:SetTexture(artPath..style..'Border.tga','CLAMP','CLAMP','NEAREST')
-    end
-    if s.artStyle~=style or useCritFill~=(s.isCrit==true) then
-        s.fill[1]:SetTexture(artPath..style..(useCritFill and 'CritFill.tga' or 'Fill.tga'),'CLAMP','CLAMP','NEAREST')
-    end
-    s.artStyle=style
-    s.isCrit=useCritFill
-    if s.isCrit then diameter=diameter+6 end
-    s:SetSize(diameter,diameter)
-    s:SetScale(s.isCrit and GrinHitsDB.largeCrits and GrinHitsDB.critScale or 1)
+    s.kind=kind
+    s.isCrit=crit and kind~='avoid' or false
+    s.baseSize=diameter
+    s.damageSchool=kind=='hit' and H.Plain(schoolMask) or false
+    paintSlot(s)
     s:SetFrameLevel(crit and 30 or 20)
-    local color=colors[kind]
-    s.damageSchool=kind=='hit' and GrinHitsDB.schoolColors and H.Plain(schoolMask) or false
-    if s.damageSchool then color=damageColor(s.damageSchool) end
-    if useCritFill then
-        local trim=palette.critBorder
-        s.border[1]:SetVertexColor(trim[1],trim[2],trim[3],1)
+    local font=GrinHitsCharDB.damageFont
+    if kind=='heal' and GrinHitsCharDB.healFont~='damage' then font=GrinHitsCharDB.healFont end
+    if kind=='avoid' and not numericAvoid then
+        s.number:SetFont(font=='pixel' and fontFiles.wow or fontFiles[font],11,'OUTLINE, MONOCHROME')
     else
-        s.border[1]:SetVertexColor(.04,.025,.025,1)
+        s.number:SetFont(fontFiles[font],14,font=='pixel' and 'MONOCHROME' or 'OUTLINE')
     end
-    s.fill[1]:SetVertexColor(color[1],color[2],color[3],1)
-    if kind=='avoid' and not numericAvoid then s.number:SetFont('Fonts\\ARIALN.TTF',11,'OUTLINE, MONOCHROME')
-    elseif style=='Classic' then s.number:SetFont('Fonts\\ARIALN.TTF',14,'OUTLINE')
-    else s.number:SetFont(numberFont,14,'MONOCHROME') end
     -- SetText is the sole sink for potentially secret combat amounts.
     s.number:SetText(numericAvoid and '0' or amount)
     if not preview and lane.plateToken and unit~='player' then
@@ -329,10 +420,22 @@ local function lock(value)
         lane.label:SetShown(value)
     end
 end
+function H.PreviewMode(requested)
+    local damage=requested~='healing' and GrinHitsCharDB.damage
+    local healing=requested~='damage' and GrinHitsCharDB.healing
+    if damage and healing then return 'both' end
+    if damage then return 'damage' end
+    if healing then return 'healing' end
+end
 -- Shuffle a complete set so every school gets a turn before the next round.
-local function sampleDeck()
+local function sampleDeck(mode,loop)
+    if mode=='healing' then
+        return GrinHitsCharDB.healing and {'heal','heal','heal','heal'} or {}
+    end
     local cards={1,2,4,8,16,32,64,'avoid'}
-    if GrinHitsDB.healing then cards[#cards+1]='heal' end
+    if mode~='damage' and GrinHitsCharDB.healing then
+        for i=1,(loop and 4 or 1) do cards[#cards+1]='heal' end
+    end
     for i=#cards,2,-1 do
         local j=math.random(i)
         cards[i],cards[j]=cards[j],cards[i]
@@ -340,142 +443,228 @@ local function sampleDeck()
     return cards
 end
 local outcomes={'Miss','Dodge','Resist'}
-local function drawSample(key,card,fixedPreview,crit)
-    if card=='avoid' then
-        show(key,'avoid',outcomes[math.random(#outcomes)],false,fixedPreview)
-    elseif card=='heal' then
-        show(key,'heal',math.random(25,460),false,fixedPreview)
-    else
-        local amount=crit and math.random(1000,2999) or math.random(8,260)
-        show(key,'hit',amount,crit,fixedPreview,card)
+local function drawSample(key,card,crit,group,burstHit)
+    if card=='avoid' and not burstHit then
+        show(key,'avoid',outcomes[math.random(#outcomes)],false,true,nil,nil,nil,group)
+        return
     end
+    if card=='avoid' then card=2^math.random(0,6) end
+    local healing=card=='heal'
+    local amount
+    if burstHit==1 then
+        amount=math.random(8,24)
+        crit=false
+    elseif crit then amount=math.random(1000,2999)
+    elseif burstHit==5 then amount=math.random(480,950)
+    elseif healing then amount=math.random(25,460)
+    else amount=math.random(burstHit and 25 or 8,260) end
+    show(key,healing and 'heal' or 'hit',amount,crit,true,card,nil,nil,group)
 end
 local function eligible(unit)
     if not H.IsActive() then return false end
-    if unit=='player' then return GrinHitsDB.player end
+    if unit=='player' then return GrinHitsCharDB.player and 'self' end
     if H.Plain(UnitCanAttack('player',unit)) then
-        return GrinHitsDB.target~='off' and 'enemy'
+        return GrinHitsCharDB.target~='off' and 'enemy'
     end
-    return GrinHitsDB.friendly and H.Plain(UnitCanAssist('player',unit))==true
-        and H.Plain(UnitIsUnit(unit,'player'))==false
+    return GrinHitsCharDB.friendly and H.Plain(UnitCanAssist('player',unit))==true
+        and H.Plain(UnitIsUnit(unit,'player'))==false and 'friendly'
 end
 
-local previewGeneration=0
-local quickRunning=false
-local function sampleLocations(card,crit)
-    local used=0
-    local function emit(unit)
+local panelTest={generation=0}
+local worldTest={generation=0}
+local function sampleDelay(rhythm)
+    if rhythm then
+        if rhythm.burstHit then
+            if rhythm.burstHit<5 then
+                rhythm.burstHit=rhythm.burstHit+1
+                return math.random(11,18)/100
+            end
+            rhythm.burstHit=nil
+            return 1.25
+        end
+        rhythm.singles=(rhythm.singles or math.random(5,8))-1
+        if rhythm.singles==0 then
+            rhythm.singles=nil
+            rhythm.burstHit=1
+            return 1.3 -- let previous hits expire before demonstrating the four-slot limit
+        end
+    end
+    return math.random(30,85)/100
+end
+local function sampleLocations(card,crit,nextSample)
+    local used,now,delay=0,GetTime(),.75
+    local function emit(unit,group)
         used=used+1
         local key='demo'..used
         if not lanes[key] then createLane(key,0,0,'') end
         local lane=lanes[key]
-        if lane.unit~=unit then clear(lane); lane.unit=unit end
-        drawSample(key,card,true,crit)
+        if lane.unit~=unit then
+            clear(lane)
+            lane.unit=unit
+            lane.sampleRhythm={}
+            lane.nextSample=now+(used==1 and 0 or math.random(6,28)/100)
+        end
+        if nextSample then
+            if lane.nextSample<=now then
+                local sample,critical=nextSample()
+                if sample and (sample~='heal' or GrinHitsCharDB.healing) then
+                    drawSample(key,sample,critical,group,lane.sampleRhythm.burstHit)
+                end
+                lane.nextSample=now+sampleDelay(lane.sampleRhythm)
+            end
+            delay=math.min(delay,math.max(.1,lane.nextSample-now))
+        else
+            drawSample(key,card,crit,group)
+        end
     end
-    if card=='heal' and not GrinHitsDB.healing then card=1 end
-    if eligible('player') and liveAnchor('player') then emit('player') end
+    if card=='heal' and not GrinHitsCharDB.healing then return 0,delay end
+    if eligible('player') and liveAnchor('player') then emit('player','self') end
     local playerPlate=getPlate('player')
     local enemies,friends=0,0
     for _,plate in ipairs(C_NamePlate.GetNamePlates() or {}) do
-        if plate~=playerPlate and not plate:IsForbidden() and plate:IsShown() then
+        if plate~=playerPlate and H.Plain(plate:IsForbidden())==false and H.Plain(plate:IsShown())==true then
             local unit=plateUnit(plate)
             local category=unit and eligible(unit)
-            if category then
-                if category=='enemy' then
-                    if enemies<4 then emit(unit); enemies=enemies+1 end
-                elseif friends<4 then emit(unit); friends=friends+1 end
-                if enemies==4 and friends==4 then break end
-            end
+            if category=='enemy' and enemies<4 then emit(unit,category); enemies=enemies+1
+            elseif category=='friendly' and friends<4 then emit(unit,category); friends=friends+1 end
+            if enemies==4 and friends==4 then break end
         end
     end
     for i=used+1,9 do
-        if lanes['demo'..i] then clear(lanes['demo'..i]) end
+        local lane=lanes['demo'..i]
+        if lane then clear(lane); lane.unit=false end
     end
-    return used
+    return used,delay
 end
+local function stopPreview(state)
+    state.generation=state.generation+1
+    if state.timer then state.timer:Cancel(); state.timer=nil end
+    if state==panelTest then
+        if lanes.panelSample then clear(lanes.panelSample) end
+    else
+        H.testMode=false
+        for i=1,9 do
+            local lane=lanes['demo'..i]
+            if lane then clear(lane); lane.unit=false end
+        end
+    end
+end
+function H.StopStaticTest() stopPreview(panelTest) end
 function H.StopQuickPreview()
-    previewGeneration=previewGeneration+1
-    quickRunning=false
-    if lanes.panelSample then clear(lanes.panelSample) end
-    for i=1,9 do if lanes['demo'..i] then clear(lanes['demo'..i]) end end
+    stopPreview(panelTest)
+    stopPreview(worldTest)
 end
-local function preview(sampleAnchor,firstSchool)
-    H.StopQuickPreview()
+local function moveCard(cards,index,wanted)
+    for i=index,#cards do
+        if cards[i]==wanted or (wanted=='school' and type(cards[i])=='number') then
+            cards[index],cards[i]=cards[i],cards[index]
+            return
+        end
+    end
+end
+local function preview(sampleAnchor,firstSchool,requestedMode,loop)
+    local state=sampleAnchor and panelTest or worldTest
+    stopPreview(state)
+    local mode=H.PreviewMode(requestedMode)
+    if not mode then return end
     if not sampleAnchor and not H.IsActive() then return end
+    local cards=sampleDeck(mode,loop)
+    if #cards==0 then return end
     if sampleAnchor and not lanes.panelSample then
         createLane('panelSample',0,clusterDrop,'',sampleAnchor)
     end
-    quickRunning=true
-    local generation=previewGeneration
-    local cards=sampleDeck()
+    local generation=state.generation
+    local function current() return generation==state.generation end
+    if loop and not sampleAnchor then
+        H.testMode=true
+        local function nextSample()
+            if #cards==0 then cards=sampleDeck(mode,true) end
+            return table.remove(cards),math.random(4)==1
+        end
+        local function pulse()
+            if not current() then return end
+            local effective=H.PreviewMode(requestedMode)
+            if not H.IsActive() or not effective then stopPreview(state); return end
+            if effective~=mode then
+                mode=effective
+                cards=sampleDeck(mode,true)
+            end
+            local _,delay=sampleLocations(nil,nil,nextSample)
+            state.timer=C_Timer.NewTimer(delay,pulse)
+        end
+        pulse()
+        return
+    end
     local critSchool=2^math.random(0,6)
-    -- Show both sizes at the start of a settings preview, even on a quick replay.
+    local focusCrit=firstSchool=='critBorder' or firstSchool=='healCritBorder'
+    local critIndex=focusCrit and 1 or 2
+    local extraCritIndex
     if sampleAnchor then
-        if type(firstSchool)=='number' then
-            for i,card in ipairs(cards) do
-                if card==firstSchool then cards[1],cards[i]=cards[i],cards[1]; break end
-            end
-        end
-        local front=1
-        for i,card in ipairs(cards) do
-            if type(card)=='number' then
-                cards[front],cards[i]=cards[i],cards[front]
-                front=front+1
-                if front>2 then break end
-            end
-        end
-        critSchool=firstSchool=='critBorder' and cards[1] or cards[2]
-        if firstSchool=='avoid' then
-            for i,card in ipairs(cards) do
-                if card=='avoid' then cards[1],cards[i]=cards[i],cards[1]; break end
-            end
+        local firstCard=firstSchool=='healCritBorder' and 'heal' or (focusCrit and 'school' or firstSchool)
+        moveCard(cards,1,firstCard or 'school')
+        local mixHeal=mode~='damage' and GrinHitsCharDB.healing and cards[1]~='heal'
+        moveCard(cards,2,mixHeal and 'heal' or 'school')
+        if mixHeal then
+            -- A mixed replay shows normal and critical examples of both kinds.
+            cards[#cards+1]='heal'
+            moveCard(cards,3,'school')
+            moveCard(cards,4,'heal')
+            extraCritIndex=critIndex==1 and 4 or 3
         end
     end
-    local function step(i)
-        if generation~=previewGeneration then return end
+    local shuffledRound=false
+    local rhythm=loop and {} or nil
+    local index=0
+    local function step()
+        if not current() then return end
+        index=index+1
+        if index>#cards then
+            cards=sampleDeck(mode,loop)
+            if #cards==0 then stopPreview(state); return end
+            shuffledRound=true
+            index=1
+        end
+        local i=index
         local card=cards[i]
         if sampleAnchor then
-            local db=GrinHitsDB
+            local db=GrinHitsCharDB
             if db.enabled and (db.player or db.friendly or db.target~='off') and (card~='heal' or db.healing) then
-                drawSample('panelSample',card,true,card==critSchool)
+                local critical=(not shuffledRound and (i==critIndex or i==extraCritIndex)) or (shuffledRound and math.random(4)==1)
+                drawSample('panelSample',card,critical,nil,rhythm and rhythm.burstHit)
             end
         else
-            local count=sampleLocations(card,card==critSchool)
+            local count=sampleLocations(card,card==critSchool or (mode=='healing' and i==critIndex))
             if i==1 and count==0 then
                 print('|cffffcc55GrinSplats:|r No visible preview anchors match your current settings.')
             end
         end
-        if i<#cards then C_Timer.After(.45,function() step(i+1) end)
-        else quickRunning=false end
+        if loop then state.timer=C_Timer.NewTimer(sampleDelay(rhythm),step)
+        elseif i<#cards then C_Timer.After(sampleDelay(),step) end
     end
-    step(1)
+    step()
 end
-H.PreviewInPanel=preview
+H.PlayPreview=preview
 local function say(msg) print('|cffffcc55GrinSplats:|r '..msg) end
-local demoTimer
 function H.SetScale(value)
-    GrinHitsDB.scale=math.max(.6,math.min(2,tonumber(value) or 1))
-    for _,lane in pairs(lanes) do lane:SetScale(GrinHitsDB.scale) end
+    GrinHitsCharDB.scale=math.max(.6,math.min(2,tonumber(value) or 1))
+    for _,lane in pairs(lanes) do lane:SetScale(GrinHitsCharDB.scale) end
 end
-function H.SetCritSize(enabled,value)
-    GrinHitsDB.largeCrits=enabled or false
-    GrinHitsDB.critScale=math.max(1,math.min(2,tonumber(value) or 1.3))
+function H.SetCritSize(enabled,value,mode)
+    local options=H.critOptions[mode or 'damage']
+    local scale=math.max(1,math.min(2,tonumber(value) or 1.3))
+    GrinHitsCharDB[options.enlarge]=enabled or false
+    GrinHitsCharDB[options.scale]=scale
     for _,lane in pairs(lanes) do
-        for _,s in ipairs(lane.slots) do s:SetScale(s.isCrit and GrinHitsDB.largeCrits and GrinHitsDB.critScale or 1) end
+        for _,s in ipairs(lane.slots) do
+            if s.active and s.isCrit and (s.kind=='heal')==(mode=='healing') then
+                s:SetScale(enabled and scale or 1)
+            end
+        end
     end
 end
-function H.SetTestMode(enabled)
-    if demoTimer then demoTimer:Cancel(); demoTimer=nil end
-    H.testMode=enabled and H.IsActive() or false
-    H.StopQuickPreview()
-    if not H.testMode then return end
-    local cards={}
-    local function pulse()
-        if quickRunning then return end
-        if #cards==0 then cards=sampleDeck() end
-        sampleLocations(table.remove(cards),math.random(4)==1)
-    end
-    pulse(); demoTimer=C_Timer.NewTicker(.45,pulse)
+function H.SetTestMode(enabled,mode)
+    if enabled then preview(nil,nil,mode,true)
+    else stopPreview(worldTest) end
 end
 -- UNIT_COMBAT has no attacker. Keep only the two latest target impacts and
 -- accept an isolated impact near one observable player action, in either order.
@@ -500,7 +689,7 @@ local function showFinalAtPosition(hit)
         if not lanes.lastTargetHit then createLane('lastTargetHit',0,0,'',UIParent) end
         lane=lanes.lastTargetHit
     end
-    if not placeAtPosition(lane,position) then return end
+    if not placeAtPosition(lane,position,'enemy') then return end
     if lane==lanes.lastTargetHit then clear(lane) end
     local result=show(lane.unit,hit.kind,hit.amount,hit.crit,false,hit.school,hit,true)
     if result=='shown' then
@@ -510,8 +699,8 @@ local function showFinalAtPosition(hit)
 end
 local function renderPersonalHit(hit,removed)
     local selected=getPlate('target')
-    if not GrinHitsDB.personalOnly or not H.IsActive()
-        or GrinHitsDB.target=='off' then return end
+    if not GrinHitsCharDB.personalOnly or not H.IsActive()
+        or GrinHitsCharDB.target=='off' then return end
     if removed then
         showFinalAtPosition(hit)
     elseif selected==hit.plate then
@@ -658,7 +847,7 @@ local function recordAction(plate,source,projectileWindow)
 end
 local isOurFight
 local function personalAction(event,unitOrDuration,a,b,c)
-    if not GrinHitsDB.personalOnly then return end
+    if not GrinHitsCharDB.damage or not GrinHitsCharDB.personalOnly then return end
     if eligible('target')~='enemy' then return end
     local plate=getPlate('target')
     if not plate then return end
@@ -692,7 +881,11 @@ local function personalAction(event,unitOrDuration,a,b,c)
         if pain then beginPain(plate) else recordAction(plate,'cast',soloProjectileWindow) end
     end
 end
+-- Corpse feedback may arrive after threat and hostility have already cleared.
+local recentEnemies={}
+local finalHitWindow=6
 local function updateContext()
+    recentEnemies={}
     H.groupKey=H.GroupKey()
     painByPlate={}
     clearMatches()
@@ -701,21 +894,26 @@ local function updateContext()
     H.SyncBlizzardText()
 end
 function H.SetDisplayOption(key,value)
-    if key=='keepScrollingText' then
-        GrinHitsDB.keepScrollingText=value
+    if key=='schoolColors' or key=='useHealColor' or key=='useCritBorder' or key=='useHealCritBorder' then
+        GrinHitsCharDB[key]=value
+        refreshPalette()
+        return
+    elseif key=='keepScrollingText' then
+        GrinHitsCharDB.keepScrollingText=value
         H.SyncBlizzardText()
         return
     elseif key=='enemy' then
-        GrinHitsDB.target=value and 'all' or 'off'
+        GrinHitsCharDB.target=value and 'all' or 'off'
     elseif key=='body' then
-        GrinHitsDB.selfAnchor=value and 'body' or 'portrait'
+        GrinHitsCharDB.selfAnchor=value and 'body' or 'portrait'
     else
-        GrinHitsDB[key]=value
+        GrinHitsCharDB[key]=value
     end
     if key=='enabled' or key==H.groupKey then
         updateContext()
     else
-        if key=='enemy' or key=='personalOnly' then painByPlate={} end
+        recentEnemies={}
+        if key=='enemy' or key=='personalOnly' or key=='damage' then painByPlate={} end
         clearMatches()
         clearAll()
     end
@@ -739,18 +937,18 @@ end
 
 local function combatEvent(_,_,unit,action,flags,amount,schoolMask)
     unit=H.Plain(unit)
-    if not unit then return end
+    if not unit or (not GrinHitsCharDB.damage and H.Plain(action)~='HEAL') then return end
     local category=eligible(unit)
     local selected,plate,match,originalRecipient
     if unit~='player' and unit~='target' then
         plate=getPlate(unit)
         selected=getPlate('target')
-    elseif unit=='target' and GrinHitsDB.personalOnly then
+    elseif unit=='target' then
         plate=getPlate(unit)
         selected=plate
     end
     local alias=unit~='target' and plate and plate==selected
-    if GrinHitsDB.personalOnly and plate then
+    if GrinHitsCharDB.personalOnly and plate then
         if pending and plate==pending.plate then match=pending
         elseif departing and plate==departing.plate and GetTime()<=departing.departureDeadline then match=departing end
         -- A killing blow can be delivered on the original token after the target
@@ -759,27 +957,50 @@ local function combatEvent(_,_,unit,action,flags,amount,schoolMask)
             and (unit=='target' or alias or (unit==match.token and not selected))
         if originalRecipient then category='enemy' end
     end
-    local dot=plate and GrinHitsDB.personalOnly and painByPlate[plate]
-    if dot and H.IsActive() and GrinHitsDB.target~='off' and (unit=='target' or unit==dot.token or alias) then
-        local kind,display,crit=H.Feedback(action,flags,amount,GrinHitsDB.healing)
+    local dot=plate and GrinHitsCharDB.personalOnly and painByPlate[plate]
+    if dot and H.IsActive() and GrinHitsCharDB.target~='off' and (unit=='target' or unit==dot.token or alias) then
+        local kind,display,crit=H.Feedback(action,flags,amount,GrinHitsCharDB.healing)
         if painImpact(dot,plate,unit,kind,display,crit,H.Plain(schoolMask)) then return end
     end
+    local token,finalFight
+    if plate and not GrinHitsCharDB.personalOnly and H.IsActive() and GrinHitsCharDB.target~='off'
+        and H.Plain(action)=='WOUND' then
+        token=plateUnit(plate)
+        local fight=recentEnemies[token]
+        if fight and fight.plate==plate and GetTime()-fight.at<=finalHitWindow
+            and UnitIsDead and H.Plain(UnitIsDead(unit))==true then
+            category,finalFight='enemy',fight
+        end
+    end
     if not category then return end
-    if alias and not (category=='enemy' and GrinHitsDB.personalOnly) then return end
-    local kind,display,crit=H.Feedback(action,flags,amount,GrinHitsDB.healing)
+    if alias and not finalFight and not (category=='enemy' and GrinHitsCharDB.personalOnly) then return end
+    local kind,display,crit=H.Feedback(action,flags,amount,GrinHitsCharDB.healing)
     if not kind then return end
-    if category=='enemy' and kind~='heal' and GrinHitsDB.personalOnly then
+    if category=='enemy' and kind~='heal' and GrinHitsCharDB.personalOnly then
         if unit=='target' or alias or originalRecipient then
             recordImpact(unit,kind,display,crit,H.Plain(schoolMask),plate,match)
         end
         return
     end
-    if alias then return end
-    if unit~='player' and kind~='heal' and not GrinHitsDB.otherFights and not isOurFight(unit,category) then
-        return
+    if finalFight then
+        -- Either the target or its plate may report the killing hit first.
+        local now=GetTime()
+        if finalFight.batch==now and finalFight.source~=unit then return end
+        finalFight.batch,finalFight.source=now,unit
+        if alias then unit='target' end
+    elseif alias then return
+    elseif unit~='player' and kind~='heal' and not GrinHitsCharDB.otherFights then
+        if not isOurFight(unit,category) then
+            return
+        end
+        if token and category=='enemy' then
+            local fight=recentEnemies[token] or {}
+            fight.plate,fight.at=plate,GetTime()
+            recentEnemies[token]=fight
+        end
     end
     if not lanes[unit] then createLane(unit,0,0,'') end
-    show(unit,kind,display,crit,false,schoolMask)
+    show(unit,kind,display,crit,false,schoolMask,nil,nil,category)
 end
 local listeners={}
 local function watchPlate(unit)
@@ -792,31 +1013,55 @@ local function watchPlate(unit)
 end
 local events=CreateFrame('Frame')
 local function initializeSettings()
-    GrinHitsDB=GrinHitsDB or {}
+    GrinHitsCharDB=GrinHitsCharDB or {}
     -- An existing grouped enemy profile opted in to both party and raid feedback.
-    if GrinHitsDB.useParty==nil and GrinHitsDB.useRaid==nil and GrinHitsDB.target then
-        local grouped=GrinHitsDB.target~='solo'
-        GrinHitsDB.useParty,GrinHitsDB.useRaid=grouped,grouped
-        if not grouped then GrinHitsDB.target='all' end
+    if GrinHitsCharDB.useParty==nil and GrinHitsCharDB.useRaid==nil and GrinHitsCharDB.target then
+        local grouped=GrinHitsCharDB.target~='solo'
+        GrinHitsCharDB.useParty,GrinHitsCharDB.useRaid=grouped,grouped
+        if not grouped then GrinHitsCharDB.target='all' end
     end
     for key,value in pairs(defaults) do
-        if GrinHitsDB[key]==nil then GrinHitsDB[key]=value end
+        if GrinHitsCharDB[key]==nil then GrinHitsCharDB[key]=value end
     end
-    if GrinHitsDB.target=='solo' then GrinHitsDB.target='all' end
-    GrinHitsDB.enemyMode=nil
-    if type(GrinHitsDB.positions)~='table' then GrinHitsDB.positions={} end
-    if type(GrinHitsDB.palette)~='table' then GrinHitsDB.palette={} end
+    if GrinHitsCharDB.target=='solo' then GrinHitsCharDB.target='all' end
+    GrinHitsCharDB.enemyMode=nil
+    if type(GrinHitsCharDB.positions)~='table' then GrinHitsCharDB.positions={} end
+    if type(GrinHitsCharDB.unitOffsets)~='table' then GrinHitsCharDB.unitOffsets={} end
+    for _,group in ipairs({'enemy','friendly','self'}) do
+        local shift=GrinHitsCharDB.unitOffsets[group]
+        if type(shift)~='table' then shift={}; GrinHitsCharDB.unitOffsets[group]=shift end
+        shift.x,shift.y=limitOffset(shift.x),limitOffset(shift.y)
+    end
+    if type(GrinHitsCharDB.palette)~='table' then GrinHitsCharDB.palette={} end
+    -- Seed healing once from the former shared crit settings, including a disabled border.
+    if GrinHitsCharDB.useHealCritBorder==nil then
+        GrinHitsCharDB.useHealCritBorder=GrinHitsCharDB.useCritBorder
+        local previous=GrinHitsCharDB.palette.critBorder
+        if type(previous)=='table' and GrinHitsCharDB.palette.healCritBorder==nil then
+            GrinHitsCharDB.palette.healCritBorder={previous[1],previous[2],previous[3]}
+        end
+    end
+    if GrinHitsCharDB.largeHealCrits==nil then GrinHitsCharDB.largeHealCrits=GrinHitsCharDB.largeCrits end
+    if GrinHitsCharDB.healCritScale==nil then GrinHitsCharDB.healCritScale=GrinHitsCharDB.critScale end
     loadPalette()
-    H.SetStyle(GrinHitsDB.style)
-    H.SetScale(GrinHitsDB.scale)
-    H.SetCritSize(GrinHitsDB.largeCrits,GrinHitsDB.critScale)
+    H.SetStyle(GrinHitsCharDB.style)
+    H.SetHealStyle(GrinHitsCharDB.healStyle)
+    loadFonts()
+    local previousFont=GrinHitsCharDB.style=='Classic' and 'wow' or 'pixel'
+    H.SetNumberFont('damageFont',GrinHitsCharDB.damageFont or previousFont)
+    H.SetNumberFont('healFont',GrinHitsCharDB.healFont or 'damage')
+    H.SetScale(GrinHitsCharDB.scale)
+    H.SetCritSize(GrinHitsCharDB.largeCrits,GrinHitsCharDB.critScale)
+    H.SetCritSize(GrinHitsCharDB.largeHealCrits,GrinHitsCharDB.healCritScale,'healing')
 end
 
-function H.ResetSettings()
-    H.SetTestMode(false)
+function H.ReplaceSettings(settings)
+    H.StopQuickPreview()
     lock(false)
     clearAll()
-    GrinHitsDB={blizzardTextBackup=GrinHitsDB.blizzardTextBackup,nativeDamageBackup=GrinHitsDB.nativeDamageBackup}
+    settings.blizzardTextBackup=GrinHitsCharDB.blizzardTextBackup
+    settings.nativeDamageBackup=GrinHitsCharDB.nativeDamageBackup
+    GrinHitsCharDB=settings
     initializeSettings()
     local sample=lanes.panelSample
     if sample then
@@ -826,11 +1071,15 @@ function H.ResetSettings()
     updateContext()
 end
 
+function H.ResetSettings()
+    H.ReplaceSettings({})
+end
+
 events:RegisterEvent('ADDON_LOADED')
 events:SetScript('OnEvent',function(self,event,...)
     if event=='ADDON_LOADED' then
         if ...~='GrinHits' then H.HookPortraitText(); return end
-        initializeSettings()
+        H.InitializeProfiles(initializeSettings)
         H.groupKey=H.GroupKey()
         createLane('player',-130,-90,'Preview · incoming')
         createLane('target',130,60,'Preview · target, all sources')
@@ -851,7 +1100,7 @@ events:SetScript('OnEvent',function(self,event,...)
         personalAction(event,...)
     elseif event=='PLAYER_LOGOUT' then
         painByPlate={}
-        clearMatches(); H.SetTestMode(false); H.RestoreBlizzardText()
+        clearMatches(); H.StopQuickPreview(); H.RestoreBlizzardText()
     elseif event=='GROUP_ROSTER_UPDATE' then
         if H.GroupKey()~=H.groupKey then
             updateContext()
@@ -859,6 +1108,7 @@ events:SetScript('OnEvent',function(self,event,...)
         end
     elseif event=='PLAYER_ENTERING_WORLD' then
         updateContext(); H.HookPortraitText()
+        if H.RefreshGroupSettings then H.RefreshGroupSettings() end
         if C_NamePlate and C_NamePlate.GetNamePlates then
             for _,plate in ipairs(C_NamePlate.GetNamePlates()) do
                 if not plate:IsForbidden() then watchPlate(plateUnit(plate)) end
@@ -867,6 +1117,7 @@ events:SetScript('OnEvent',function(self,event,...)
     elseif event=='NAME_PLATE_UNIT_REMOVED' then
         local removed=H.Plain(...)
         if removed then
+            recentEnemies[removed]=nil
             for plate,dot in pairs(painByPlate) do
                 if dot.token==removed then finishPainHit(dot,true); painByPlate[plate]=nil end
             end
@@ -888,6 +1139,7 @@ events:SetScript('OnEvent',function(self,event,...)
     elseif event=='NAME_PLATE_UNIT_ADDED' then
         local unit=H.Plain(...)
         watchPlate(unit)
+        if unit then recentEnemies[unit]=nil end
         local plate=unit and C_NamePlate.GetNamePlateForUnit(unit)
         for tracked,dot in pairs(painByPlate) do
             if tracked==plate or dot.token==unit then painByPlate[tracked]=nil end
@@ -927,16 +1179,18 @@ SlashCmdList.GRINHITS=function(input)
         H.SetScale(arg)
         preview()
     elseif cmd=='offset' and tonumber(arg) then
-        GrinHitsDB.plateOffset=math.max(-150,math.min(150,tonumber(arg))); clearAll()
-        say('Nameplate vertical offset: '..GrinHitsDB.plateOffset)
+        GrinHitsCharDB.plateOffset=math.max(-150,math.min(150,tonumber(arg))); clearAll()
+        say('Nameplate vertical offset: '..GrinHitsCharDB.plateOffset)
     elseif cmd=='target' and (arg=='on' or arg=='all' or arg=='off' or arg=='solo') then
         H.SetDisplayOption('enemy',arg~='off')
         say(arg=='off' and 'Enemy hitsplats off.' or 'Enemy hitsplats on in every enabled mode.')
-    elseif (cmd=='player' or cmd=='healing') and (arg=='on' or arg=='off') then
-        GrinHitsDB[cmd]=arg=='on'; clearAll(); say(cmd..': '..arg)
+    elseif (cmd=='player' or cmd=='damage' or cmd=='healing') and (arg=='on' or arg=='off') then
+        H.SetDisplayOption(cmd,arg=='on')
+        if H.RefreshGroupSettings then H.RefreshGroupSettings() end
+        say(cmd..': '..arg)
     else
         say('test | scale 0.6–2 | offset -32 | on | off')
-        say('target on/off | player on/off | healing on/off')
+        say('target on/off | player on/off | damage on/off | healing on/off')
         say('Visibility controls damage in other players\' fights. Shared enemies can show hits from any attacker.')
         say('Enable enemy nameplates and Personal Resource Display. No visible plate means no live splat.')
     end

@@ -6,7 +6,11 @@ GrinSplats displays damage, healing, and avoided attacks as pixel-art hitsplats 
 | --- | --- | --- |
 | ![Incoming hits on the player portrait](media/player-portrait.png) | ![A critical hit on a friendly unit](media/critical-hit.png) | ![Damage and an avoided attack on an enemy](media/enemy-hits.png) |
 
-Choose a style, adjust normal and critical sizes independently, and pick colors for each spell school and the critical border. Four overlapping hits form a compact cluster. Critical hits draw in front. Avoided hits can display the outcome or a blue zero.
+Choose a number font in **Damage**. Healing defaults to **Same as Damage hitsplats** and follows later font changes. To give heals their own font, choose one in **Healing**. Both menus offer Grin Pixel and Blizzard fonts from your client. Enable spell-school colors in **Damage** to edit each school's swatch. Avoided hits can display the outcome or a blue zero.
+
+In **Healing hitsplats**, choose **Plus** (default), **Spark**, or **Heart**. Healing defaults to purple. Turn off **Use healing color** for a neutral gray fill. The healing swatch stays editable either way.
+
+Damage and healing each have their own critical border, border color, and optional size increase. Both border colors stay editable when their outlines are off. Critical hits and heals draw in front. **General** controls the normal size and lets you reset all colors.
 
 | Shaded (default) | Stepped | Starburst | Round |
 | --- | --- | --- | --- |
@@ -14,9 +18,19 @@ Choose a style, adjust normal and critical sizes independently, and pick colors 
 
 ## Visibility
 
-Enemy and friendly hits follow visible nameplates. Incoming hits and heals can appear on your portrait or personal nameplate. Choose solo, party and raid independently, and optionally keep Blizzard or addon scrolling combat text alongside hitsplats. New installations enable solo play. Use **Replay sample** in settings to compare styles, or **Test once** to preview your current settings on nearby units.
+Settings opens on **General**, where you can choose solo, party and raid independently. Enemy and friendly hits follow visible nameplates. Incoming hits and heals can appear on your portrait or personal nameplate. For healing-only feedback, clear **Show damage** in **Damage** and leave **Show healing** enabled in **Healing**. The damage switch also controls missed and avoided attacks.
+
+The preview stays on the right across all settings tabs. Select **Damage**, **Healing**, or **Both**, then enable either or both preview loops. **Static test** plays in the settings panel. **Nameplates and portrait** uses visible units and your chosen self anchor. Occasional five-hit bursts show how a larger incoming number replaces the smallest of four visible hits. Closing settings stops both tests.
+
+In **Position**, select **Enemy**, **Friendly**, or **Self**. Move **X** right or **Y** up with positive values. The self adjustment applies to both the portrait and personal nameplate. **Reset position** restores the selected group's original placement.
 
 **Only my outgoing damage** is experimental. Forever reports the recipient of a hit. The addon matches swings, harmful casts, and Shadow Word: Pain ticks to your actions. Simultaneous attacks on shared targets can be missed or misattributed. Final hits can finish fading at the last readable nameplate position when the client allows it.
+
+## Profiles
+
+Open **Profiles** in the GrinSplats settings. Enter a name and click **Save current settings**. On an alt, choose that profile and click **Load**. Each character keeps its own copy. To update the saved profile, save over its name again.
+
+Click **Export** to open a dialog with your settings string already selected for copying. To use someone else's settings, click **Import**, paste their string, then click **Apply settings**. The string includes appearance, visibility, group modes, scrolling combat text preferences and positioning. A font unavailable on the receiving client falls back to Grin Pixel.
 
 ## Installation and feedback
 

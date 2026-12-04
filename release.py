@@ -31,8 +31,8 @@ def build(ref):
         raise ValueError("Use main, alpha, beta, or the vX.Y.Z tag matching the TOC")
 
     scripts = [line for line in toc.splitlines() if line and not line.startswith("#")]
-    files = [TOC, *scripts, "GrinPixelNumbers.ttf", "GrinPixelNumbersFine.ttf"]
-    files.extend(style + layer + ".tga" for style in ("Splat", "Classic", "Round", "Star")
+    files = [TOC, *scripts, "GrinPixelNumbersFine.ttf"]
+    files.extend(style + layer + ".tga" for style in ("Splat", "Classic", "Round", "Star", "Heal", "Spark", "Heart")
                  for layer in ("Fill", "CritFill", "Border"))
     if any(name != Path(name).name for name in files) or set(files) != {p.name for p in ADDON.iterdir()}:
         raise ValueError("Unexpected or missing addon files. Review the package contents.")
@@ -57,9 +57,10 @@ def build(ref):
 def upload(path, version, channel):
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     notes = changelog.split("\n## ", 2)[1].split("\n", 1)[1].strip()
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     metadata = {"displayName": f"GrinSplats {version}", "releaseType": channel,
                 "gameVersionNames": [GAME_VERSION], "changelogType": "markdown",
-                "changelog": notes + "\n\n[Full changelog](https://github.com/PSArsenault/GrinSplats/blob/main/CHANGELOG.md)"}
+                "changelog": notes + f"\n\n[Full changelog](https://github.com/PSArsenault/GrinSplats/blob/{commit}/CHANGELOG.md)"}
     boundary = uuid.uuid4().hex
     header = (f'--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n'
               f'Content-Type: application/json\r\n\r\n{json.dumps(metadata)}\r\n'

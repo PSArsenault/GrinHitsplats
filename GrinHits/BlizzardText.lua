@@ -11,18 +11,18 @@ local function get(key)
 end
 local damageCVar=cvars[1]
 local function releaseNativeDamage()
-    if GrinHitsDB and GrinHitsDB.nativeDamageBackup then
+    if GrinHitsCharDB and GrinHitsCharDB.nativeDamageBackup then
         local current=get(damageCVar)
         if current==nil then return end
         if current=='1' then
-            pcall(C_CVar.SetCVar,damageCVar,GrinHitsDB.nativeDamageBackup)
-            if get(damageCVar)~=GrinHitsDB.nativeDamageBackup then return end
+            pcall(C_CVar.SetCVar,damageCVar,GrinHitsCharDB.nativeDamageBackup)
+            if get(damageCVar)~=GrinHitsCharDB.nativeDamageBackup then return end
         end
-        GrinHitsDB.nativeDamageBackup=nil
+        GrinHitsCharDB.nativeDamageBackup=nil
     end
 end
 local function releaseSuppression()
-    local saved=GrinHitsDB and GrinHitsDB.blizzardTextBackup
+    local saved=GrinHitsCharDB and GrinHitsCharDB.blizzardTextBackup
     if not saved then return end
     for key,value in pairs(saved) do
         local current=get(key)
@@ -31,15 +31,15 @@ local function releaseSuppression()
             if ok and get(key)==value then saved[key]=nil end
         elseif current~=nil then saved[key]=nil end -- respect subsequent user changes
     end
-    if not next(saved) then GrinHitsDB.blizzardTextBackup=nil end
+    if not next(saved) then GrinHitsCharDB.blizzardTextBackup=nil end
 end
 function H.RestoreBlizzardText()
     releaseSuppression()
     releaseNativeDamage()
 end
 function H.SyncBlizzardText()
-    if not GrinHitsDB then return end
-    if GrinHitsDB.keepScrollingText then
+    if not GrinHitsCharDB then return end
+    if GrinHitsCharDB.keepScrollingText then
         H.RestoreBlizzardText()
         return
     end
@@ -47,13 +47,13 @@ function H.SyncBlizzardText()
         releaseSuppression()
         if get(damageCVar)=='0' then
             pcall(C_CVar.SetCVar,damageCVar,'1')
-            if get(damageCVar)=='1' then GrinHitsDB.nativeDamageBackup='0' end
+            if get(damageCVar)=='1' then GrinHitsCharDB.nativeDamageBackup='0' end
         end
         return
     end
     releaseNativeDamage()
-    GrinHitsDB.blizzardTextBackup=GrinHitsDB.blizzardTextBackup or {}
-    local saved=GrinHitsDB.blizzardTextBackup
+    GrinHitsCharDB.blizzardTextBackup=GrinHitsCharDB.blizzardTextBackup or {}
+    local saved=GrinHitsCharDB.blizzardTextBackup
     for _,key in ipairs(cvars) do
         local value=get(key)
         if value~=nil then
@@ -68,7 +68,7 @@ function H.HookPortraitText()
     if hooked or type(CombatFeedback_OnCombatEvent)~='function' then return end
     hooked=true
     hooksecurefunc('CombatFeedback_OnCombatEvent',function(frame)
-        if H.IsActive() and not GrinHitsDB.keepScrollingText and frame and frame.feedbackText then
+        if H.IsActive() and not GrinHitsCharDB.keepScrollingText and frame and frame.feedbackText then
             frame.feedbackText:Hide()
         end
     end)

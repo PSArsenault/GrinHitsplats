@@ -27,20 +27,35 @@ assert(H.Alpha(0)==0 and H.Alpha(.5)==1 and H.Alpha(1.3)==0)
 ''')
 # UI smoke test: synthetic events only; never connect to or operate the game.
 lua.execute('''
-frames={}; fontCalls={}; timerQueue={}; SlashCmdList={}; now=0
+frames={}; fontCalls={}; timerQueue={}; SlashCmdList={}; UISpecialFrames={}; now=0
 local M={}
 function M:SetScript(k,f) self.scripts[k]=f end
 function M:HookScript(k,f)
  local previous=self.scripts[k]
  self.scripts[k]=function(...) if previous then previous(...) end; f(...) end
 end
+function M:SetupMenu(generator) self.menuGenerator=generator; self:GenerateMenu() end
+function M:GenerateMenu()
+ self.radio={}
+ self.menuGenerator(self,{CreateRadio=function(_,title,selected,choose,id)
+  self.radio[title]={selected=selected,choose=choose,id=id}
+ end})
+end
 function M:SetScrollChild(child) self.scrollChild=child end
+function M:SetSize(w,h) self.w,self.h=w,h end
+function M:SetWidth(w) self.w=w end
+function M:GetWidth() return self.w end
+function M:SetVerticalScroll(offset) self.scrollOffset=offset end
 function M:SetPoint(...) self.anchor={...} end
 function M:GetCenter() error('restricted frame measurement') end
 function M:SetAlpha(value) self.alpha=value end
 function M:SetScale(value) self.scale=value end
 function M:SetFrameLevel(value) self.level=value end
-function M:SetText(value) self.title=value end
+function M:SetText(value)
+ self.title=value
+ if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
+end
+function M:GetText() return rawget(self,'title') or '' end
 function M:SetColorRGB(r,g,b) self.rgb={r,g,b} end
 function M:SetEnabled(value) self.enabled=value end
 function M:SetChecked(value) self.checked=value end
@@ -56,6 +71,7 @@ function M:Hide() self.hidden=true end
 function M:Show() self.hidden=false end
 function M:CreateFontString()
  local f={SetText=function(self,v) self.value=v; fontCalls[#fontCalls+1]=v end,
+          SetFont=function(self,path,size,flags) self.font={path,size,flags} end,
           GetStringWidth=function(self) return #self.value*7 end}
  return setmetatable(f,{__index=function() return function() end end})
 end
@@ -66,9 +82,15 @@ setmetatable(M,{__index=function(_,key)
  if key=='rank' or key=='position' or key=='plate' or key=='plateToken' then return nil end
  return function() end
 end})
-function CreateFrame(kind,_,parent,template)
+function CreateFrame(kind,name,parent,template)
  local f=setmetatable({scripts={},Low=false,High=false,parent=parent}, {__index=M})
+ if name then _G[name]=f end
  if template=='UICheckButtonTemplate' then f.Text=f:CreateFontString() end
+ if template=='InputScrollFrameTemplate' then
+  f.CharCount=f:CreateFontString()
+  f.EditBox=CreateFrame('EditBox',nil,f)
+  f.EditBox:SetScript('OnTextChanged',function() f.layoutUpdated=true end)
+ end
  if template=='ScrollFrameTemplate' then
   f.ScrollBar={SetHideIfUnscrollable=function(self,value) self.autoHide=value end}
  end
@@ -87,6 +109,11 @@ function UnitExists(unit) return unit=='pet' and hasPet==true end
 function UnitPlayerOrPetInParty(unit) return unit==partyUnit end
 function UnitPlayerOrPetInRaid(unit) return unit==raidUnit end
 C_Timer={After=function(_,f) timerQueue[#timerQueue+1]=f end}
+local function fakeFont(path) return {GetFont=function() return path,12,'OUTLINE' end} end
+GrinTestNativeFont=fakeFont('Fonts/ClientFace.ttf')
+GrinTestDuplicate=fakeFont('FONTS/CLIENTFACE.TTF')
+GrinTestAddonFont=fakeFont('Interface/AddOns/Other/Other.ttf')
+function GetFonts() return {'GrinTestNativeFont','GrinTestDuplicate','GrinTestAddonFont'} end
 UIParent={GetEffectiveScale=function() return .8 end}
 local function plate(token)
  return {namePlateUnitToken=token,IsForbidden=function() return false end,IsShown=function() return true end}
@@ -98,22 +125,23 @@ lua.execute((root/'GrinHits/BlizzardText.lua').read_text(),'GrinHits',ns)
 lua.execute('''
 values={floatingCombatTextCombatDamage_v2='1',floatingCombatTextCombatHealing_v2='0',enableFloatingCombatText='1'}
 C_CVar={GetCVar=function(k) return values[k] end,SetCVar=function(k,v) values[k]=v end}
-GrinHitsDB={enabled=true}
+GrinHitsCharDB={enabled=true}
 H.SyncBlizzardText(); assert(values.floatingCombatTextCombatDamage_v2=='0')
-H.SyncBlizzardText(); assert(GrinHitsDB.blizzardTextBackup.floatingCombatTextCombatDamage_v2=='1')
+H.SyncBlizzardText(); assert(GrinHitsCharDB.blizzardTextBackup.floatingCombatTextCombatDamage_v2=='1')
 H.RestoreBlizzardText()
 assert(values.floatingCombatTextCombatDamage_v2=='1' and values.floatingCombatTextCombatHealing_v2=='0')
-assert(GrinHitsDB.blizzardTextBackup==nil)
-H.SyncBlizzardText(); values.enableFloatingCombatText='1'; GrinHitsDB.enabled=false; H.SyncBlizzardText()
+assert(GrinHitsCharDB.blizzardTextBackup==nil)
+H.SyncBlizzardText(); values.enableFloatingCombatText='1'; GrinHitsCharDB.enabled=false; H.SyncBlizzardText()
 assert(values.enableFloatingCombatText=='1' and values.floatingCombatTextCombatDamage_v2=='1')
-GrinHitsDB=nil
+GrinHitsCharDB=nil
 ''')
+lua.execute((root/'GrinHits/Profiles.lua').read_text(),'GrinHits',ns)
 lua.execute((root/'GrinHits/GrinHits.lua').read_text(),'GrinHits',ns)
 lua.execute('''
 local dispatch=frames[1].scripts.OnEvent
 dispatch(frames[1],'ADDON_LOADED','GrinHits')
-assert(GrinHitsDB.style=='Splat')
-assert(GrinHitsDB.otherFights==false)
+assert(GrinHitsCharDB.style=='Splat')
+assert(GrinHitsCharDB.otherFights==false)
 dispatch(frames[1],'PLAYER_ENTERING_WORLD')
 assert(values.floatingCombatTextCombatDamage_v2=='0')
 dispatch(frames[1],'PLAYER_LOGOUT')
@@ -135,7 +163,7 @@ H.SetCritSize(false,1.5); assert(frames[8].scale==1)
 for i=1,4 do dispatch(frames[1],'UNIT_COMBAT','target','WOUND','',200+i,1) end
 assert(frames[8].border[1].color[1]==.04) -- reused splat must lose crit trim
 assert(frames[7].anchor[2]==plates.target) -- target lane follows target's plate
-assert(frames[7].anchor[5]==GrinHitsDB.plateOffset)
+assert(frames[7].anchor[5]==GrinHitsCharDB.plateOffset)
 local saved=plates.target
 plates.target=nil
 local beforeMissing=#fontCalls
@@ -164,7 +192,7 @@ dispatch(frames[1],'UNIT_COMBAT','player','WOUND','',24,1)
 assert(#fontCalls==before)
 ''')
 lua.execute('''
-GrinHitsDB.enabled=true; grouped=false
+GrinHitsCharDB.enabled=true; grouped=false
 local dispatch=frames[1].scripts.OnEvent
 dispatch(frames[1],'GROUP_ROSTER_UPDATE')
 -- Every frame measurement throws in this mock, matching the live client.
@@ -185,8 +213,13 @@ assert(H.ChooseSlot(slots,5,3,3)==3)
 function UnitIsPlayer() return false end
 plates.nameplate1=plates.target
 C_NamePlate.GetNamePlates=function() return {plates.target} end
-C_Timer.NewTicker=function(_,callback)
- ticker={callback=callback,Cancel=function(self) self.cancelled=true end}; return ticker
+C_Timer.NewTimer=function(delay,run)
+ local timer={delay=delay,Cancel=function(self) self.cancelled=true end}
+ timer.callback=function()
+  assert(not timer.cancelled and not timer.fired)
+  timer.fired=true; now=now+delay; run()
+ end
+ ticker=timer; return timer
 end
 local beforePreview=#frames
 H.SetTestMode(true)
@@ -215,17 +248,22 @@ ColorPickerFrame={
  GetColorRGB=function(self) return self.r,self.g,self.b end,
 }
 H.CreateSettings(); H.OpenSettings()
-local controls,sliders={},{}
+local controls,sliders,offsetSliders,menus={},{},{},{}
 for _,frame in ipairs(frames) do
  local title=rawget(frame,'title') or (rawget(frame,'Text') and frame.Text.value)
- if title then controls[title]=frame end
- if frame.scripts.OnValueChanged then sliders[#sliders+1]=frame end
+ if title and not ((title=='Damage' or title=='Healing') and controls[title]) then controls[title]=frame end
+ if frame.scripts.OnValueChanged then
+  local list=frame.scripts.OnMouseUp and sliders or offsetSliders
+  list[#list+1]=frame
+ end
+ if rawget(frame,'menuGenerator') then menus[#menus+1]=frame end
 end
 local function click(title)
  local control=assert(controls[title],title)
  control.scripts.OnClick(control)
 end
 settingsPanel.scripts.OnShow()
+assert(not controls.General.enabled and controls.General.anchor[2]==0)
 local function panelSample()
  for _,frame in ipairs(frames) do
   if rawget(frame,'unit')=='panelSample' then return frame end
@@ -234,33 +272,149 @@ end
 local sample=assert(panelSample())
 local sidebar=sample.fixedAnchor.parent
 settingsCanvas=sample.fixedAnchor
-assert(sidebar.parent==settingsPanel and controls['Replay sample'].parent==sidebar)
-assert(controls['Test once'].parent==sidebar and sample.scripts.OnUpdate)
+assert(sidebar.parent==settingsPanel and controls.Damage.parent==sidebar and controls.Healing.parent==sidebar and controls.Both.parent==sidebar)
+assert(controls['Static test'].parent==sidebar and controls['Static test'].checked and not controls['Nameplates and portrait'].checked and sample.scripts.OnUpdate)
 assert(sample.slots[1].active and not sample.slots[1].isCrit and type(sample.slots[1].rank)=='number')
-now=now+.45; table.remove(timerQueue,1)()
+ticker.callback()
 assert(sample.slots[2].active and sample.slots[2].isCrit)
-click('Replay sample'); assert(sample.scripts.OnUpdate)
+click('Both'); assert(sample.scripts.OnUpdate)
+local function checkPreview(title, expectDamage, expectHeals)
+ click(title)
+ local damage,heals,critHeal,critDamage=false,false,false,false
+ local function record()
+  local slot=assert(sample.lastSlot)
+  if slot.kind=='heal' then heals=true; critHeal=critHeal or slot.isCrit
+  else damage=true; critDamage=critDamage or slot.isCrit end
+ end
+ record()
+ local delays={}
+ for i=1,12 do
+  assert(ticker.delay>=.11 and ticker.delay<=1.3)
+  delays[ticker.delay]=true
+  ticker.callback()
+  record()
+ end
+ assert(next(delays,next(delays)),'static cadence must vary')
+ assert(damage==expectDamage and critDamage==expectDamage and heals==expectHeals and critHeal==expectHeals)
+end
+checkPreview('Damage',true,false)
+checkPreview('Healing',false,true)
+checkPreview('Both',true,true)
+for _,mode in ipairs({'Damage','Healing','Both'}) do
+ click(mode)
+ for i=1,8 do if ticker.delay==1.3 then break end; ticker.callback() end
+ assert(ticker.delay==1.3)
+ ticker.callback()
+ local amounts={sample.lastSlot.rank}
+ for i=2,5 do
+  assert(ticker.delay>=.11 and ticker.delay<=.18)
+  ticker.callback()
+  assert(sample.lastSlot.started==now and (mode=='Both' or (sample.lastSlot.kind=='heal')==(mode=='Healing')))
+  amounts[i]=sample.lastSlot.rank
+ end
+ local visible={}
+ for i,slot in ipairs(sample.slots) do
+  assert(slot.active and now-slot.started<1)
+  visible[i]=slot.rank
+ end
+ table.sort(amounts); table.sort(visible)
+ assert(#visible==4 and ticker.delay==1.25)
+ for i,value in ipairs(visible) do assert(value==amounts[i+1]) end
+end
+assert(#offsetSliders==2 and menus[1].radio['ClientFace'] and not menus[1].radio.Other)
+local nativeCount=0
+for _,entry in ipairs(H.fonts) do if entry[1]=='clientface.ttf' then nativeCount=nativeCount+1 end end
+assert(nativeCount==1)
+click('Friendly'); offsetSliders[1]:SetValue(-23); offsetSliders[2]:SetValue(17)
+click('Self'); offsetSliders[1]:SetValue(14); offsetSliders[2]:SetValue(-8)
+click('Enemy'); offsetSliders[2]:SetValue(22)
+click('Friendly'); assert(offsetSliders[1].value==-23 and offsetSliders[2].value==17)
+click('Reset position'); assert(GrinHitsCharDB.unitOffsets.friendly.x==0 and GrinHitsCharDB.unitOffsets.enemy.y==22)
+click('Self'); assert(offsetSliders[1].value==14 and offsetSliders[2].value==-8)
+click('Reset position'); click('Enemy'); click('Reset position')
+local function choose(caption,index)
+ local entry=menus[index] and menus[index].radio[caption]
+ if entry then entry.choose(entry.id); assert(entry.selected(entry.id)); return end
+ for _,control in ipairs(frames) do
+  if rawget(control,'caption') and control.caption.value==caption then
+   index=index-1
+   if index==0 then control.scripts.OnClick(control); return end
+  end
+ end
+ error('Missing choice: '..caption)
+end
+for _,entry in ipairs(H.healStyles) do
+ choose(entry[2],1)
+ assert(sample.lastSlot.kind=='heal' and sample.lastSlot.artStyle==entry[1] and GrinHitsCharDB.style=='Splat')
+end
+assert(GrinHitsCharDB.healFont=='damage' and menus[2].radio['Same as Damage hitsplats']
+ and not menus[1].radio['Same as Damage hitsplats'])
+choose('Morpheus',1); choose('Same as Damage hitsplats',2)
+assert(sample.lastSlot.kind=='heal' and sample.lastSlot.number.font[1]:lower():find('morpheus.ttf',1,true))
+choose('Grin Pixel (Default)',1)
+choose('Arial Narrow',2)
+assert(GrinHitsCharDB.healFont=='wow' and GrinHitsCharDB.damageFont=='pixel' and sample.lastSlot.number.font[1]=='Fonts\\\\ARIALN.TTF')
+choose('Arial Narrow',1)
+assert(sample.lastSlot.kind=='hit' and sample.lastSlot.number.font[1]=='Fonts\\\\ARIALN.TTF')
+for _,title in ipairs({'Friz Quadrata','Morpheus','Skurri','ClientFace'}) do
+ choose(title,1); assert(sample.lastSlot.kind=='hit' and sample.lastSlot.number.font[3]=='OUTLINE')
+end
+choose('Grin Pixel (Default)',1); choose('Grin Pixel (Default)',2); choose('Plus',1)
+assert(sample.lastSlot.number.font[1]:find('GrinPixelNumbersFine.ttf',1,true))
+controls['Show healing']:SetChecked(false); click('Show healing')
+assert(not controls.Healing.enabled and controls.Damage.enabled and controls.Both.enabled)
+assert(controls['Healing color'].enabled and controls['Damage crit color'].enabled and controls['Healing crit color'].enabled)
+controls['Show healing']:SetChecked(true); click('Show healing')
+local damageCheck=controls['Show damage']
+assert(damageCheck.checked)
+damageCheck:SetChecked(false); click('Show damage')
+assert(not controls.Damage.enabled and controls.Healing.enabled and controls.Both.enabled)
+for i=1,12 do assert(sample.lastSlot.kind=='heal'); ticker.callback() end
+do
+ local event=frames[1].scripts.OnEvent
+ local calls=#fontCalls
+ event(frames[1],'UNIT_COMBAT','player','WOUND','CRITICAL',1842,4)
+ event(frames[1],'UNIT_COMBAT','player','DODGE','',0,1)
+ event(frames[1],'UNIT_COMBAT','target','WOUND','',42,4)
+ assert(#fontCalls==calls)
+ event(frames[1],'UNIT_COMBAT','player','HEAL','',419,2)
+ assert(fontCalls[#fontCalls]==419)
+end
+controls['Show healing']:SetChecked(false); click('Show healing')
+assert(not controls.Both.enabled and not sample.scripts.OnUpdate and not controls['Static test'].enabled)
+damageCheck:SetChecked(true); click('Show damage')
+controls['Show healing']:SetChecked(true); click('Show healing')
+click('Both')
 local zeros=controls['Show 0 for misses and avoids']
 assert(not zeros.checked)
 zeros:SetChecked(true); click('Show 0 for misses and avoids')
-assert(GrinHitsDB.zeroAvoids and sample.slots[1].number.value=='0')
+assert(GrinHitsCharDB.zeroAvoids and sample.slots[1].number.value=='0')
 zeros:SetChecked(false); click('Show 0 for misses and avoids')
 assert(({Miss=true,Dodge=true,Resist=true})[sample.slots[1].number.value])
-click('Test once'); assert(not sample.scripts.OnUpdate)
-sliders[1].scripts.OnMouseUp(sliders[1]); assert(sample.scripts.OnUpdate)
-assert(#sliders==2 and sliders[1].enabled and not sliders[2].enabled)
+local static=controls['Static test']
+static:SetChecked(false); click('Static test'); assert(not sample.scripts.OnUpdate)
+sliders[1].scripts.OnMouseUp(sliders[1]); assert(not sample.scripts.OnUpdate)
+static:SetChecked(true); click('Static test'); assert(sample.scripts.OnUpdate)
+assert(#sliders==3 and sliders[1].enabled and not sliders[2].enabled and not sliders[3].enabled)
 local larger=controls['Enlarge critical hits']
 larger:SetChecked(true); click('Enlarge critical hits')
 assert(sliders[2].enabled)
-sliders[2]:SetValue(1.75); assert(GrinHitsDB.critScale==1.75)
+sliders[2]:SetValue(1.75); assert(GrinHitsCharDB.critScale==1.75)
 larger:SetChecked(false); click('Enlarge critical hits')
-assert(not sliders[2].enabled and GrinHitsDB.critScale==1.75)
+assert(not sliders[2].enabled and GrinHitsCharDB.critScale==1.75)
+controls['Enlarge critical heals']:SetChecked(true); click('Enlarge critical heals')
+sliders[3]:SetValue(1.55); sliders[3].scripts.OnMouseUp(sliders[3])
+assert(sample.lastSlot.kind=='heal' and sample.lastSlot.isCrit and sample.lastSlot.scale==1.55)
+assert(sliders[3].enabled and not sliders[2].enabled and GrinHitsCharDB.critScale==1.75)
+controls['Enlarge critical heals']:SetChecked(false); click('Enlarge critical heals')
 local colorCheck=controls['Color all damage by spell school']
-local options=colorCheck.parent
+local options=colorCheck.parent.parent
 assert(options.parent.scrollChild==options and options.parent.ScrollBar.autoHide)
 assert(not colorCheck.checked)
+assert(not controls.Fire.enabled and controls.Fire.alpha<1)
+click('Fire'); assert(not ColorPickerFrame.shown)
 colorCheck:SetChecked(true); click('Color all damage by spell school')
-assert(GrinHitsDB.schoolColors)
+assert(GrinHitsCharDB.schoolColors and controls.Fire.enabled)
 local picker=ColorPickerFrame
 local function setPicker(r,g,b)
  picker.r,picker.g,picker.b=r,g,b
@@ -273,60 +427,98 @@ for _,school in ipairs(H.schools) do
  assert(H.GetPaletteColor(school.mask)[2]==.22 and controls[school.name].rgb[3]==.33)
  assert(sample.slots[1].fill[1].color[2]==.22)
  picker.cancelFunc(); picker:Hide()
- assert(not GrinHitsDB.palette[school.mask] and controls[school.name].rgb[3]==school.color[3])
+ assert(not GrinHitsCharDB.palette[school.mask] and controls[school.name].rgb[3]==school.color[3])
 end
 local initialBlend=H.GetPaletteColor(20)
 click('Fire'); setPicker(.2,.3,.4); picker:Hide() -- accept
 assert(H.GetPaletteColor(20)[1]==(.2+.10)/2 and H.GetPaletteColor(20)~=initialBlend)
 click('Fire'); setPicker(0,0,0); picker.cancelFunc(); picker:Hide()
-assert(GrinHitsDB.palette[4][1]==.2)
+assert(GrinHitsCharDB.palette[4][1]==.2)
 colorCheck:SetChecked(false); click('Color all damage by spell school')
-click('Crit border')
+click('Healing color')
+assert(sample.slots[1].artStyle=='Heal' and picker.info.r==.55)
+setPicker(.12,.81,.44); picker:Hide()
+assert(sample.slots[1].fill[1].color[2]==.81 and GrinHitsCharDB.palette.heal[1]==.12)
+click('Healing color'); setPicker(.3,.4,.6); picker.cancelFunc(); picker:Hide()
+assert(controls['Healing color'].rgb[2]==.81 and H.GetPaletteColor('heal')[3]==.44)
+controls['Use healing color']:SetChecked(false); click('Use healing color')
+click('Healing color'); setPicker(.19,.68,.31); picker:Hide()
+assert(sample.lastSlot.fill[1].color[2]==.56 and H.GetPaletteColor('heal')[2]==.68)
+controls['Use healing color']:SetChecked(true); click('Use healing color')
+assert(sample.lastSlot.fill[1].color[2]==.68)
+controls['Outline healing crits']:SetChecked(false); click('Outline healing crits')
+click('Healing crit color'); setPicker(.35,.65,.85); picker:Hide()
+assert(sample.lastSlot.kind=='heal' and sample.lastSlot.isCrit and not sample.lastSlot.critTrim and sample.lastSlot.border[1].color[1]==.04)
+assert(GrinHitsCharDB.useCritBorder and H.GetPaletteColor('critBorder')[2]==.78)
+controls['Outline healing crits']:SetChecked(true); click('Outline healing crits')
+click('Healing crit color'); assert(sample.lastSlot.critTrim and sample.lastSlot.border[1].color[2]==.65)
+picker:Hide()
+controls['Outline damage crits']:SetChecked(false); click('Outline damage crits')
+assert(sample.lastSlot.kind=='hit' and sample.lastSlot.isCrit and not sample.lastSlot.critTrim)
+assert(GrinHitsCharDB.useHealCritBorder and H.GetPaletteColor('healCritBorder')[2]==.65)
+controls['Outline damage crits']:SetChecked(true); click('Outline damage crits')
+click('Damage'); click('Reset colors')
+click('Damage crit color')
 assert(sample.slots[1].isCrit and picker.info.r==1 and picker.info.g==.78)
 setPicker(.4,.5,.7)
 assert(sample.slots[1].border[1].color[3]==.7 and sample.slots[1].fill[1].color[1]==.62)
 picker:Hide()
-click('Crit border'); setPicker(1,1,1); picker.cancelFunc(); picker:Hide()
-assert(GrinHitsDB.palette.critBorder[3]==.7 and controls['Crit border'].rgb[2]==.5)
+click('Damage crit color'); setPicker(1,1,1); picker.cancelFunc(); picker:Hide()
+assert(GrinHitsCharDB.palette.critBorder[3]==.7 and controls['Damage crit color'].rgb[2]==.5)
 colorCheck:SetChecked(true); click('Color all damage by spell school')
-click('Default')
-assert(not next(GrinHitsDB.palette) and H.GetPaletteColor(20)[1]==initialBlend[1])
+click('Reset colors')
+assert(not next(GrinHitsCharDB.palette) and H.GetPaletteColor(20)[1]==initialBlend[1])
 assert(controls.Fire.rgb[1]==.94 and controls.Fire.rgb[2]==.47 and controls.Fire.rgb[3]==.04)
-assert(GrinHitsDB.schoolColors and GrinHitsDB.critScale==1.75)
-assert(controls['Crit border'].rgb[2]==.78)
+assert(GrinHitsCharDB.schoolColors and GrinHitsCharDB.critScale==1.75)
+assert(controls['Damage crit color'].rgb[2]==.78 and controls['Healing crit color'].rgb[2]==.78)
+assert(controls['Healing color'].rgb[2]==.18)
 local enemies=controls['Enemies']
 local scrolling=assert(controls['Keep scrolling combat text'])
-assert(not scrolling.checked and not GrinHitsDB.keepScrollingText)
+assert(not scrolling.checked and not GrinHitsCharDB.keepScrollingText)
 scrolling:SetChecked(true); click('Keep scrolling combat text')
-assert(GrinHitsDB.keepScrollingText and not GrinHitsDB.blizzardTextBackup)
+assert(GrinHitsCharDB.keepScrollingText and not GrinHitsCharDB.blizzardTextBackup)
 assert(values.enableFloatingCombatText=='1' and values.floatingCombatTextCombatHealing_v2=='0')
 assert(values.floatingCombatTextCombatDamage_v2=='1' and H.IsActive())
 scrolling:SetChecked(false); click('Keep scrolling combat text')
 assert(values.enableFloatingCombatText=='0' and values.floatingCombatTextCombatDamage_v2=='0')
 local filter=controls['Only my outgoing damage (experimental)']
 filter:SetChecked(true); click('Only my outgoing damage (experimental)')
-assert(GrinHitsDB.personalOnly)
+assert(GrinHitsCharDB.personalOnly)
 filter:SetChecked(false); click('Only my outgoing damage (experimental)')
 for title,key in pairs({Solo='useSolo',Party='useParty',Raid='useRaid'}) do
- local previous=GrinHitsDB[key]
+ local previous=GrinHitsCharDB[key]
  controls[title]:SetChecked(not previous); click(title)
- assert(GrinHitsDB[key]~=previous)
+ assert(GrinHitsCharDB[key]~=previous)
  controls[title]:SetChecked(previous); click(title)
 end
 local otherFights=controls["Show damage in other players' fights"]
 assert(not otherFights.checked)
 otherFights:SetChecked(true); click("Show damage in other players' fights")
-assert(GrinHitsDB.otherFights)
-assert(enemies.parent.parent==options and enemies.checked and sample.scripts.OnUpdate)
+assert(GrinHitsCharDB.otherFights)
+assert(enemies.parent.parent.parent==options and enemies.checked and sample.scripts.OnUpdate)
 enemies:SetChecked(false); click('Enemies')
-assert(not controls['Include enemies in groups'] and GrinHitsDB.target=='off')
+assert(not controls['Include enemies in groups'] and GrinHitsCharDB.target=='off')
 enemies:SetChecked(true); click('Enemies')
-assert(GrinHitsDB.target=='all')
-local repeatPreview=controls['Repeat until settings close']
-assert(repeatPreview.parent==sidebar)
-repeatPreview:SetChecked(true); click('Repeat until settings close')
-sliders[1].scripts.OnMouseUp(sliders[1])
-assert(H.testMode and not sample.scripts.OnUpdate); settingsPanel.scripts.OnHide()
+assert(GrinHitsCharDB.target=='all')
+local repeatPreview=controls['Nameplates and portrait']
+assert(repeatPreview.parent==sidebar and sample.scripts.OnUpdate)
+local panelTimer=ticker
+repeatPreview:SetChecked(true); click('Nameplates and portrait')
+local worldTimer=ticker
+assert(H.testMode and not panelTimer.cancelled and worldTimer~=panelTimer and sample.scripts.OnUpdate)
+panelTimer.callback(); panelTimer=ticker
+worldTimer.callback(); worldTimer=ticker
+static:SetChecked(false); click('Static test')
+assert(panelTimer.cancelled and not worldTimer.cancelled and H.testMode and not sample.scripts.OnUpdate)
+click('Healing')
+assert(worldTimer.cancelled and H.testMode and not sample.scripts.OnUpdate)
+static:SetChecked(true); click('Static test')
+assert(H.testMode and sample.scripts.OnUpdate and sample.lastSlot.kind=='heal')
+panelTimer=ticker
+repeatPreview:SetChecked(false); click('Nameplates and portrait')
+assert(not H.testMode and not panelTimer.cancelled and sample.scripts.OnUpdate)
+click('Both')
+settingsPanel.scripts.OnHide()
 assert(not H.testMode and ticker.cancelled)
 settingsPanel.scripts.OnShow(); assert(not repeatPreview.checked)
 assert(colorCheck.checked and sample.scripts.OnUpdate)
@@ -336,7 +528,7 @@ for _,entry in ipairs(H.styles) do
  for _,button in ipairs(frames) do
   if rawget(button,'caption') then
    button.scripts.OnClick(button)
-   if GrinHitsDB.style==entry[1] then found=true; break end
+   if GrinHitsCharDB.style==entry[1] then found=true; break end
   end
  end
  assert(found)
@@ -349,24 +541,28 @@ for _,entry in ipairs(H.styles) do
  end
  assert(rendered)
 end
-H.SetStyle('unknown'); assert(GrinHitsDB.style=='Splat')
+H.SetStyle('unknown'); assert(GrinHitsCharDB.style=='Splat')
 H.SetStyle('Star'); H.SetScale(1.8); H.SetCritSize(true,1.6)
 H.SetDisplayOption('schoolColors',true); click('Fire'); setPicker(.22,.44,.66); picker:Hide()
-click('Crit border'); setPicker(.1,.2,.3); picker:Hide()
-GrinHitsDB.positions.player={x=17,y=29}; GrinHitsDB.plateOffset=-60; GrinHitsDB.enemyMode='all'
+click('Damage crit color'); setPicker(.1,.2,.3); picker:Hide()
+GrinHitsCharDB.positions.player={x=17,y=29}; GrinHitsCharDB.plateOffset=-60; GrinHitsCharDB.enemyMode='all'
 H.SyncBlizzardText()
-local backup=assert(GrinHitsDB.blizzardTextBackup)
-click('Reset settings'); assert(shownDialog and GrinHitsDB.scale==1.8)
-StaticPopup_Hide(shownDialog); assert(GrinHitsDB.style=='Star' and H.GetPaletteColor(4)[1]==.22)
-repeatPreview:SetChecked(true); click('Repeat until settings close')
+local backup=assert(GrinHitsCharDB.blizzardTextBackup)
+click('Reset settings'); assert(shownDialog and GrinHitsCharDB.scale==1.8)
+StaticPopup_Hide(shownDialog); assert(GrinHitsCharDB.style=='Star' and H.GetPaletteColor(4)[1]==.22)
+repeatPreview:SetChecked(true); click('Nameplates and portrait')
+local beforeReset=ticker
 click('Reset settings'); StaticPopupDialogs[shownDialog].OnAccept(); StaticPopup_Hide(shownDialog)
-assert(not H.testMode and ticker.cancelled and not repeatPreview.checked)
-assert(GrinHitsDB.style=='Splat' and GrinHitsDB.scale==1 and not GrinHitsDB.largeCrits and GrinHitsDB.critScale==1.3)
-assert(GrinHitsDB.target=='all' and GrinHitsDB.enemyMode==nil and GrinHitsDB.plateOffset==-32 and not next(GrinHitsDB.positions))
-assert(not GrinHitsDB.otherFights and not otherFights.checked)
-assert(GrinHitsDB.blizzardTextBackup==backup and not next(GrinHitsDB.palette) and H.GetPaletteColor(4)[1]==.94)
-assert(controls['Crit border'].rgb[2]==.78)
+assert(not H.testMode and beforeReset.cancelled and not repeatPreview.checked)
+assert(GrinHitsCharDB.style=='Splat' and GrinHitsCharDB.scale==1 and not GrinHitsCharDB.largeCrits and GrinHitsCharDB.critScale==1.3)
+assert(GrinHitsCharDB.healFont=='damage')
+assert(GrinHitsCharDB.target=='all' and GrinHitsCharDB.enemyMode==nil and GrinHitsCharDB.plateOffset==-32 and not next(GrinHitsCharDB.positions))
+assert(not GrinHitsCharDB.otherFights and not otherFights.checked)
+assert(GrinHitsCharDB.blizzardTextBackup==backup and not next(GrinHitsCharDB.palette) and H.GetPaletteColor(4)[1]==.94)
+assert(controls['Damage crit color'].rgb[2]==.78 and controls['Healing crit color'].rgb[2]==.78)
 assert(not colorCheck.checked and sliders[1].value==1 and not sliders[2].enabled)
+assert(GrinHitsCharDB.healStyle=='Heal' and GrinHitsCharDB.useHealColor and GrinHitsCharDB.useCritBorder)
+assert(GrinHitsCharDB.healFont=='damage' and GrinHitsCharDB.damageFont=='pixel')
 settingsPanel.scripts.OnHide()
 local before=#fontCalls
 while #timerQueue>0 do table.remove(timerQueue,1)() end
@@ -377,7 +573,7 @@ local dispatch=frames[1].scripts.OnEvent
 local portrait={IsVisible=function() return true end}
 PlayerFrame={IsVisible=function() return true end,PlayerFrameContainer={PlayerPortrait=portrait}}
 plates.player=nil
-GrinHitsDB.healing=true
+GrinHitsCharDB.healing=true
 H.SetDisplayOption('enemy',false)
 dispatch(frames[1],'UNIT_COMBAT','player','HEAL','',71)
 assert(frames[2].anchor[2]==portrait and fontCalls[#fontCalls]==71)
@@ -409,7 +605,7 @@ assert(#fontCalls==before+1)
 ''')
 lua.execute('''
 local dispatch=frames[1].scripts.OnEvent
-GrinHitsDB.player=true
+GrinHitsCharDB.player=true
 local function color(action,school)
     now=now+2
     dispatch(frames[1],'UNIT_COMBAT','player',action,'',47,school)
@@ -418,7 +614,7 @@ local function color(action,school)
     end
     error('expected a splat')
 end
-assert(not GrinHitsDB.schoolColors and color('WOUND',8)[1]==.62)
+assert(not GrinHitsCharDB.schoolColors and color('WOUND',8)[1]==.62)
 H.SetDisplayOption('schoolColors',true)
 for mask,red in pairs({[1]=.62,[2]=.76,[4]=.94,[8]=.16,[16]=.10,[32]=.27,[64]=.69}) do
     assert(color('WOUND',mask)[1]==red)
@@ -431,16 +627,28 @@ local hidden={}
 function issecretvalue(v) return rawequal(v,hidden) end
 assert(color('WOUND',hidden)[1]==.62)
 assert(color('HEAL',4)[1]==.55 and color('DODGE',4)[1]==.08)
+H.SetPaletteColor('heal',.2,.9,.3)
+assert(color('HEAL',2)[2]==.9)
 H.SetDisplayOption('schoolColors',false)
 assert(color('WOUND',4)[1]==.62)
 H.SetPaletteColor('critBorder',.15,.25,.35)
+H.SetPaletteColor('healCritBorder',.4,.6,.2)
+H.SetCritSize(true,1.4)
+H.SetCritSize(true,1.8,'healing')
 for _,action in ipairs({'WOUND','HEAL','DODGE'}) do
     now=now+2
-    dispatch(frames[1],'UNIT_COMBAT','player',action,'CRITICAL',82,4)
+    dispatch(frames[1],'UNIT_COMBAT','player',action,'CRITICAL',1842,4)
     local slot
     for _,s in ipairs(frames[2].slots) do if s.active and s.started==now then slot=s end end
-    assert(slot and slot.border[1].color[2]==(action=='DODGE' and .025 or .25))
+    assert(slot and slot.border[1].color[2]==({DODGE=.025,WOUND=.25,HEAL=.6})[action])
+    assert(slot.scale==({DODGE=1,WOUND=1.4,HEAL=1.8})[action])
+    assert(slot.artStyle==(action=='HEAL' and 'Heal' or GrinHitsCharDB.style))
+    if action=='HEAL' then
+        assert(slot.isCrit and slot.number.value==1842 and slot.fill[1].color[2]==.9)
+    end
 end
+H.SetCritSize(false,1.3)
+H.SetCritSize(false,1.3,'healing')
 H.ResetColors()
 ''')
 lua.execute('''
@@ -490,19 +698,37 @@ local function anchors()
  end
  return result
 end
-GrinHitsDB.player=true; GrinHitsDB.friendly=true; GrinHitsDB.target='solo'
-GrinHitsDB.selfAnchor='portrait'; GrinHitsDB.healing=false; grouped=false
+GrinHitsCharDB.player=true; GrinHitsCharDB.friendly=true; GrinHitsCharDB.target='solo'
+GrinHitsCharDB.selfAnchor='portrait'; GrinHitsCharDB.healing=false; grouped=false
 SlashCmdList.GRINHITS('test')
 local hits=anchors()
 assert(hits[portrait]==1 and hits[friend]==1 and hits[enemy]==1 and not hits[own])
+local function laneAt(anchor)
+ for _,lane in ipairs(frames) do
+  if lane.preview==true and lane.scripts.OnUpdate and lane.anchor[2]==anchor then return lane end
+ end
+ error('missing test lane')
+end
+H.SetUnitOffset('enemy','x',19); H.SetUnitOffset('enemy','y',-6)
+H.SetUnitOffset('friendly','x',-22); H.SetUnitOffset('friendly','y',14)
+H.SetUnitOffset('self','x',12); H.SetUnitOffset('self','y',8)
+assert(laneAt(enemy).anchor[4]==19 and laneAt(enemy).anchor[5]==GrinHitsCharDB.plateOffset-6)
+assert(laneAt(friend).anchor[4]==-22 and laneAt(friend).anchor[5]==GrinHitsCharDB.plateOffset+14)
+assert(laneAt(portrait).anchor[4]==12 and laneAt(portrait).anchor[5]==20+8)
 local steps=1
 while #timerQueue>0 do now=now+.45; table.remove(timerQueue,1)(); steps=steps+1 end
 assert(steps==8) -- deck omits the healing sample
-grouped=true; GrinHitsDB.selfAnchor='body'
+grouped=true; GrinHitsCharDB.selfAnchor='body'
 H.SetDisplayOption('useParty',true)
 frames[1].scripts.OnEvent(frames[1],'GROUP_ROSTER_UPDATE')
-H.SetTestMode(true); hits=anchors()
+H.SetTestMode(true)
+local first=anchors()
+assert(first[own]==1 and not first[friend] and not first[enemy])
+for i=1,8 do ticker.callback() end
+hits=anchors()
 assert(hits[own]==1 and hits[friend]==1 and hits[enemy]==1 and not hits[portrait])
+assert(laneAt(own).anchor[4]==12 and laneAt(own).anchor[5]==GrinHitsCharDB.plateOffset+8)
+for _,g in ipairs({'enemy','friendly','self'}) do H.SetUnitOffset(g,'x',0); H.SetUnitOffset(g,'y',0) end
 H.SetDisplayOption('friendly',false); H.SetDisplayOption('player',false)
 H.SetDisplayOption('enemy',false)
 ticker.callback(); assert(not next(anchors()))
@@ -512,7 +738,7 @@ H.SetTestMode(false); assert(not next(anchors()))
 -- The in-panel preview works without any portrait or visible nameplates.
 PlayerFrame=nil; plates={}; C_NamePlate.GetNamePlates=function() return {} end
 local canvas=settingsCanvas
-H.PreviewInPanel(canvas)
+H.PlayPreview(canvas)
 local panelLane
 for _,f in ipairs(frames) do if f.fixedAnchor==canvas then panelLane=f end end
 assert(panelLane and panelLane.anchor[2]==canvas and panelLane.scripts.OnUpdate)
@@ -545,8 +771,8 @@ local function displayed(frame,unit,action)
  frame.scripts.OnEvent(frame,'UNIT_COMBAT',unit,action or 'WOUND','',56,1)
  return #fontCalls>before
 end
-GrinHitsDB.friendly=true; GrinHitsDB.healing=true; GrinHitsDB.target='all'
-GrinHitsDB.otherFights=false
+GrinHitsCharDB.friendly=true; GrinHitsCharDB.healing=true; GrinHitsCharDB.target='all'
+GrinHitsCharDB.otherFights=false
 assert(not displayed(strangerMob,'nameplate8'))
 plates.target=plates.nameplate8; threat.player.target=nil
 assert(not displayed(events,'target')) -- selecting a stranger's mob does not include it
@@ -561,13 +787,39 @@ threat.pet.nameplate8=1; assert(displayed(strangerMob,'nameplate8'))
 threat.pet.nameplate8=nil; mobVictim='player'; assert(displayed(strangerMob,'nameplate8'))
 mobVictim='pet'; assert(displayed(strangerMob,'nameplate8'))
 mobVictim='other'; assert(not displayed(strangerMob,'nameplate8'))
+-- A dying enemy can lose threat and hostility before its last damage report.
+local beforeAttack=UnitCanAttack
+local dead=false
+function UnitIsDead(unit) return dead end
+function UnitCanAttack(who,unit) return not dead and beforeAttack(who,unit) end
+threat.player.target=1; plates.target=plates.nameplate8
+assert(displayed(events,'target'))
+dead=true; threat.player.target=nil
+local beforeFinal=#fontCalls
+strangerMob.scripts.OnEvent(strangerMob,'UNIT_COMBAT','nameplate8','WOUND','',82,1)
+events.scripts.OnEvent(events,'UNIT_COMBAT','target','WOUND','',82,1)
+assert(#fontCalls==beforeFinal+1 and fontCalls[#fontCalls]==82,'final aliases should render exactly once')
+assert(displayed(events,'target'),'normal mode lost a final hit after threat cleared')
+plates.target=nil
+assert(displayed(strangerMob,'nameplate8'),'target loss discarded the original enemy plate')
+-- A recycled token and frame must never turn a bystander's kill into ours.
+events.scripts.OnEvent(events,'NAME_PLATE_UNIT_REMOVED','nameplate8')
+events.scripts.OnEvent(events,'NAME_PLATE_UNIT_ADDED','nameplate8')
+assert(not displayed(strangerMob,'nameplate8'))
+dead=false; threat.player.nameplate8=1
+assert(displayed(strangerMob,'nameplate8'))
+dead=restricted; threat.player.nameplate8=nil
+assert(not displayed(strangerMob,'nameplate8'),'opaque death state must not authorize a hit')
+dead=true; now=now+15
+assert(not displayed(strangerMob,'nameplate8'),'stale engagement must expire')
+dead=false; UnitCanAttack=beforeAttack; UnitIsDead=nil
 assert(not displayed(strangerPet,'nameplate9'))
 partyUnit='nameplate9'; assert(displayed(strangerPet,'nameplate9'))
 partyUnit=nil; raidUnit='nameplate9'; assert(displayed(strangerPet,'nameplate9'))
 raidUnit=nil; assert(displayed(strangerPet,'nameplate9','HEAL'))
 H.SetDisplayOption('otherFights',true)
 assert(displayed(strangerMob,'nameplate8') and displayed(strangerPet,'nameplate9'))
-GrinHitsDB.target='off'; grouped=true
+GrinHitsCharDB.target='off'; grouped=true
 assert(not displayed(strangerMob,'nameplate8'))
 H.SetDisplayOption('otherFights',false)
 assert(not displayed(strangerPet,'nameplate9'))
@@ -671,8 +923,8 @@ local function replaySoloFight(castTime,firstFlight,nextSwing,secondFlight,secon
   assert(renderedHits(start)==2 and lane.scripts.OnUpdate)
   local anchor=lane.anchor
   assert(anchor[2]==UIParent and anchor[3]=='BOTTOMLEFT')
-  assert(anchor[4]==360*.6/(.8*GrinHitsDB.scale))
-  assert(anchor[5]==200*.6/(.8*GrinHitsDB.scale)+GrinHitsDB.plateOffset)
+  assert(anchor[4]==360*.6/(.8*GrinHitsCharDB.scale))
+  assert(anchor[5]==200*.6/(.8*GrinHitsCharDB.scale)+GrinHitsCharDB.plateOffset)
   advance(.1); lane.scripts.OnUpdate(lane)
  else
   assert(renderedHits(start)==1 and not lane.scripts.OnUpdate)
@@ -748,7 +1000,7 @@ local started=liveSlot.started
 oldPlate.GetCenter=function() return 410,220 end
 advance(.1); lane.scripts.OnUpdate(lane)
 event('NAME_PLATE_UNIT_REMOVED','nameplate8')
-assert(lane.anchor[3]=='BOTTOMLEFT' and lane.anchor[4]==410*.6/(.8*GrinHitsDB.scale))
+assert(lane.anchor[3]=='BOTTOMLEFT' and lane.anchor[4]==410*.6/(.8*GrinHitsCharDB.scale))
 event('NAME_PLATE_UNIT_ADDED','nameplate8')
 assert(liveSlot.active and liveSlot.started==started)
 advance(1.1); lane.scripts.OnUpdate(lane); assert(liveSlot.active and liveSlot.alpha>0 and liveSlot.alpha<1)
@@ -902,28 +1154,42 @@ assert(values.floatingCombatTextCombatDamage_v2=='0')
 ''')
 lua.execute('''
 -- Load a saved palette, including an invalid entry from a hand-edited profile.
-GrinHitsDB={schoolColors=true,palette={[4]={0,1,.25},[8]={.1,'bad',.2},critBorder={.6,.1,.2}}}
+GrinHitsCharDB={schoolColors=true,useCritBorder=false,largeCrits=true,critScale=1.65,palette={[4]={0,1,.25},[8]={.1,'bad',.2},critBorder={.6,.1,.2}}}
 frames[1].scripts.OnEvent(frames[1],'ADDON_LOADED','GrinHits')
-assert(GrinHitsDB.otherFights==false)
+assert(GrinHitsCharDB.otherFights==false)
 assert(H.GetPaletteColor(4)[1]==0 and H.GetPaletteColor(4)[2]==1)
-assert(H.GetPaletteColor(8)[1]==.16 and not GrinHitsDB.palette[8])
+assert(H.GetPaletteColor(8)[1]==.16 and not GrinHitsCharDB.palette[8])
 assert(H.GetPaletteColor(20)[2]==(1+.56)/2)
 assert(H.GetPaletteColor('critBorder')[1]==.6)
+H.SetUnitOffset('friendly','y',190)
+H.SetNumberFont('damageFont','morpheus.ttf')
+H.SetNumberFont('healFont','wow')
+assert(H.GetPaletteColor('healCritBorder')[1]==.6 and GrinHitsCharDB.useHealCritBorder==false)
+assert(GrinHitsCharDB.largeHealCrits and GrinHitsCharDB.healCritScale==1.65)
+H.SetPaletteColor('healCritBorder',1,.78,.18)
+H.SetDisplayOption('useHealCritBorder',true)
+H.SetCritSize(false,1.25,'healing')
+frames[1].scripts.OnEvent(frames[1],'ADDON_LOADED','GrinHits')
+assert(not GrinHitsCharDB.palette.healCritBorder and H.GetPaletteColor('healCritBorder')[2]==.78)
+assert(GrinHitsCharDB.unitOffsets.friendly.y==150 and GrinHitsCharDB.unitOffsets.enemy.y==0)
+assert(GrinHitsCharDB.damageFont=='morpheus.ttf' and GrinHitsCharDB.healFont=='wow')
+assert(H.GetPaletteColor('critBorder')[1]==.6 and not GrinHitsCharDB.useCritBorder and GrinHitsCharDB.useHealCritBorder)
+assert(GrinHitsCharDB.largeCrits and not GrinHitsCharDB.largeHealCrits and GrinHitsCharDB.healCritScale==1.25)
 -- Legacy target visibility seeds the new group controls only once.
 for mode,expected in pairs({solo=false,all=true}) do
- GrinHitsDB={target=mode}
+ GrinHitsCharDB={target=mode}
  frames[1].scripts.OnEvent(frames[1],'ADDON_LOADED','GrinHits')
- assert(GrinHitsDB.target=='all' and GrinHitsDB.useSolo)
- assert(GrinHitsDB.useParty==expected and GrinHitsDB.useRaid==expected)
- GrinHitsDB.zeroAvoids=true; GrinHitsDB.useRaid=not expected
+ assert(GrinHitsCharDB.target=='all' and GrinHitsCharDB.useSolo)
+ assert(GrinHitsCharDB.useParty==expected and GrinHitsCharDB.useRaid==expected)
+ GrinHitsCharDB.zeroAvoids=true; GrinHitsCharDB.useRaid=not expected
  frames[1].scripts.OnEvent(frames[1],'ADDON_LOADED','GrinHits')
- assert(GrinHitsDB.zeroAvoids and GrinHitsDB.useRaid~=expected)
+ assert(GrinHitsCharDB.zeroAvoids and GrinHitsCharDB.useRaid~=expected)
 end
 for _,setting in ipairs({'off','solo','all'}) do
- GrinHitsDB={target=setting,enemyMode='solo',useSolo=false,useParty=true,useRaid=false}
+ GrinHitsCharDB={target=setting,enemyMode='solo',useSolo=false,useParty=true,useRaid=false}
  frames[1].scripts.OnEvent(frames[1],'ADDON_LOADED','GrinHits')
- assert(GrinHitsDB.target==(setting=='off' and 'off' or 'all') and not GrinHitsDB.enemyMode)
- assert(not GrinHitsDB.useSolo and GrinHitsDB.useParty and not GrinHitsDB.useRaid)
+ assert(GrinHitsCharDB.target==(setting=='off' and 'off' or 'all') and not GrinHitsCharDB.enemyMode)
+ assert(not GrinHitsCharDB.useSolo and GrinHitsCharDB.useParty and not GrinHitsCharDB.useRaid)
 end
 ''')
 lua.execute('''
@@ -935,7 +1201,7 @@ function hooksecurefunc(name,callback) assert(name=='CombatFeedback_OnCombatEven
 H.HookPortraitText()
 local portrait={feedbackText=CreateFrame('Frame')}
 local dispatch=frames[1].scripts.OnEvent
-grouped=false; raid=false; GrinHitsDB={keepScrollingText=true}
+grouped=false; raid=false; GrinHitsCharDB={keepScrollingText=true}
 dispatch(frames[1],'ADDON_LOADED','GrinHits')
 local writes=0
 C_CVar.SetCVar=function(k,v) writes=writes+1; values[k]=v end
@@ -961,12 +1227,140 @@ H.SetDisplayOption('keepScrollingText',true)
 assert(values.enableFloatingCombatText=='1' and values.floatingCombatTextCombatHealing_v2=='1')
 assert(values.floatingCombatTextCombatDamage_v2=='0')
 H.ResetSettings()
-assert(not GrinHitsDB.keepScrollingText and values.enableFloatingCombatText=='0')
+assert(not GrinHitsCharDB.keepScrollingText and values.enableFloatingCombatText=='0')
 raid=true; dispatch(frames[1],'GROUP_ROSTER_UPDATE')
-assert(values.floatingCombatTextCombatDamage_v2=='1' and GrinHitsDB.nativeDamageBackup=='0')
+assert(values.floatingCombatTextCombatDamage_v2=='1' and GrinHitsCharDB.nativeDamageBackup=='0')
 H.SetDisplayOption('keepScrollingText',true)
-assert(values.floatingCombatTextCombatDamage_v2=='0' and not GrinHitsDB.nativeDamageBackup)
+assert(values.floatingCombatTextCombatDamage_v2=='0' and not GrinHitsCharDB.nativeDamageBackup)
 ''')
 print('PASS: scrolling combat text coexistence, final-hit replays, group modes, rendering and settings')
 
 lua.execute("assert(SLASH_GRINHITS1 == '/grinsplats' and SLASH_GRINHITS3 == '/grinhitsplats')")
+
+lua.execute('''
+-- Start with an existing shared setup, switch characters, then restore a saved setup.
+local function login() frames[1].scripts.OnEvent(frames[1],'ADDON_LOADED','GrinHits') end
+GrinHitsDB={target='solo',scale=.85,healStyle='Spark',keepScrollingText=true,schoolColors=true,
+ positions={target={x=-130,y=81.5}}, unitOffsets={friendly={x=12,y=-35}},
+ palette={[4]={.119458,.55443322,1}}, internalNote='private-marker'}
+GrinHitsCharDB=nil
+login()
+assert(GrinHitsCharDB.scale==.85 and GrinHitsCharDB.target=='all' and not GrinHitsCharDB.useParty)
+local initial=H.ExportSettings()
+assert(initial==GrinHitsDB.starter and not initial:find('private') and #initial<4096)
+H.SetNumberFont('damageFont','morpheus.ttf')
+H.SetNumberFont('healFont','clientface.ttf')
+H.SetDisplayOption('useRaid',true)
+H.SetDisplayOption('body',true)
+H.SetDisplayOption('enemy',false)
+H.SetUnitOffset('self','y',-75)
+H.SetCritSize(true,1.75,'healing')
+H.SetPaletteColor('healCritBorder',.321123456789,.749,.003)
+assert(H.SaveProfile('   Raid healing    '))
+local shared=H.ExportSettings()
+assert(shared~=initial and H.ProfileNames()[1]=='Raid healing')
+assert(not H.SaveProfile('RAID HEALING') and not H.SaveProfile('|cRed') and not H.SaveProfile('   '))
+local firstCharacter=GrinHitsCharDB
+GrinHitsCharDB=nil
+login()
+assert(H.ExportSettings()==initial and GrinHitsCharDB.internalNote==nil)
+assert(H.LoadProfile('Raid healing'))
+assert(H.ExportSettings()==shared and GrinHitsCharDB.positions.target.y==81.5)
+assert(GrinHitsCharDB.unitOffsets.self.y==-75 and GrinHitsCharDB.healFont=='clientface.ttf')
+assert(GrinHitsCharDB.palette.healCritBorder[1]==.321123456789 and not GrinHitsCharDB.largeCrits)
+H.SetUnitOffset('self','y',40)
+assert(firstCharacter.unitOffsets.self.y==-75 and GrinHitsDB.profiles['Raid healing']==shared)
+local second=GrinHitsCharDB
+GrinHitsCharDB=firstCharacter; login(); assert(H.ExportSettings()==shared)
+GrinHitsCharDB=second; login(); assert(GrinHitsCharDB.unitOffsets.self.y==40)
+H.ResetSettings()
+local before=H.ExportSettings()
+local original=GrinHitsCharDB
+local backup=GrinHitsCharDB.blizzardTextBackup
+for _,bad in ipairs({'',shared:sub(1,-2),shared..';',shared:gsub('^GHS2','GHS3'),shared:gsub('^GHS2','GHS1'),
+ shared:gsub('GHS2:.','GHS2:x'),shared:gsub('12,%-35','151,-35'),shared:gsub('Spark','unknown'),
+ shared:gsub('morpheus.ttf','../other.ttf'),shared:gsub('12,%-35','x,0'),
+ shared:gsub('0%.[^,;]+,0%.[^,;]+,1;', '2,0,1;'),string.rep('0',4097)}) do
+ assert(not H.ImportSettings(bad) and GrinHitsCharDB==original and H.ExportSettings()==before,bad)
+ assert(GrinHitsCharDB.blizzardTextBackup==backup and GrinHitsDB.profiles['Raid healing']==shared)
+end
+assert(H.ImportSettings('  '..shared..'  ') and H.ExportSettings()==shared)
+assert(GrinHitsCharDB.keepScrollingText and not GrinHitsCharDB.blizzardTextBackup)
+assert(H.ImportSettings((shared:gsub('morpheus.ttf','absentfont.ttf'))) and GrinHitsCharDB.damageFont=='pixel')
+
+-- Exercise the settings page using its actual buttons, dropdown, edit boxes and confirmation callback.
+local function titled(title)
+ for _,frame in ipairs(frames) do
+  if rawget(frame,'title')==title or (rawget(frame,'Text') and frame.Text.value==title) then return frame end
+ end
+ error(title)
+end
+local function click(title)
+ local frame=titled(title)
+ assert(frame.enabled~=false,title)
+ frame.scripts.OnClick(frame)
+end
+local pending
+function StaticPopup_Show(id, _, _, action)
+ pending=function() StaticPopupDialogs[id].OnAccept(nil,action) end
+end
+settingsPanel.scripts.OnShow()
+local previewTimer=ticker
+click('Position')
+assert(ticker==previewTimer and not previewTimer.cancelled)
+click('Profiles')
+assert(ticker==previewTimer and not previewTimer.cancelled)
+local page=titled('Export').parent
+local nameBox,menu
+for _,frame in ipairs(frames) do
+ if frame.parent==page then
+  if frame.scripts.OnTextChanged then assert(not nameBox); nameBox=frame end
+  if rawget(frame,'menuGenerator') then menu=frame end
+ end
+end
+assert(nameBox and menu.radio['Raid healing'] and not titled('Load').enabled)
+local entry=menu.radio['Raid healing']; entry.choose(entry.id)
+click('Load'); click('Export')
+local shield=_G[UISpecialFrames[#UISpecialFrames]]
+local dialog=titled('Select all').parent
+local scroll
+for _,frame in ipairs(frames) do
+ if frame.parent==dialog and rawget(frame,'EditBox') then scroll=frame end
+end
+local field=assert(scroll.EditBox)
+assert(scroll.h>=120 and field.w==scroll.w-18 and scroll.layoutUpdated)
+assert(scroll.scrollOffset==0 and not field.scripts.OnEnterPressed)
+assert(dialog.parent==shield and shield.parent==UIParent and not shield.hidden and field:GetText()==shared)
+field:SetText('x'); field.scripts.OnTextChanged(field,true); assert(field:GetText()==shared)
+scroll:SetVerticalScroll(80); click('Select all'); assert(scroll.scrollOffset==0 and field:GetText()==shared)
+field.scripts.OnEscapePressed(field); assert(shield.hidden)
+click('Import')
+assert(not shield.hidden and field:GetText()=='' and not titled('Apply settings').enabled)
+field:SetText('damaged'); click('Apply settings')
+assert(not shield.hidden and H.ExportSettings()==shared)
+field:SetText(initial); click('Cancel'); assert(shield.hidden and H.ExportSettings()==shared)
+click('Import'); assert(field:GetText()=='')
+field:SetText(initial); click('Apply settings'); assert(shield.hidden and H.ExportSettings()==initial)
+click('Save current settings')
+assert(pending and GrinHitsDB.profiles['Raid healing']==shared)
+pending(); assert(GrinHitsDB.profiles['Raid healing']==initial)
+click('Delete'); assert(GrinHitsDB.profiles['Raid healing']); pending()
+assert(not GrinHitsDB.profiles['Raid healing'] and H.ExportSettings()==initial and not titled('Load').enabled)
+nameBox:SetText('Solo'); click('Save current settings'); assert(menu.radio.Solo)
+click('Position'); assert(page.hidden and not titled('Position').enabled)
+assert(not rawget(titled('Reset position').parent,'hidden') and not rawget(titled('Static test').parent,'hidden'))
+assert(titled('Reset position').parent~=titled('Static test').parent)
+H.SetNumberFont('healFont','damage')
+local linked=H.ExportSettings()
+H.SetNumberFont('healFont','wow')
+assert(H.ImportSettings(linked) and GrinHitsCharDB.healFont=='damage')
+assert(not H.ImportSettings((linked:gsub(';pixel;damage;', ';damage;damage;'))))
+H.SetDisplayOption('damage',false)
+local healsOnly=H.ExportSettings()
+local legacy,count=healsOnly:gsub('^GHS2:([01]+)0;', 'GHS1:%1;')
+assert(count==1 and H.ImportSettings(legacy) and GrinHitsCharDB.damage)
+assert(H.ImportSettings(healsOnly) and not GrinHitsCharDB.damage and GrinHitsCharDB.healing)
+GrinHitsDB.profiles.Legacy=legacy
+assert(H.LoadProfile('Legacy') and GrinHitsCharDB.damage)
+''')
+print('PASS: migration, isolated characters, profiles, export/import and clipboard UI')
