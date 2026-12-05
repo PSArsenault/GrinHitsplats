@@ -21,3 +21,9 @@ Checked the [CurseForge Moderation Policies, revised October 22, 2026](https://s
 Inspected the ZIP entries, packaged manifest, license and release notes. Both packaged Lua 5.1 and 5.4 test runs passed. The project distributes readable code for free. It includes no ads, paid features, external game controls, credentials, SavedVariables or test dependencies. No outstanding issue was identified in this review.
 
 Regenerated all 21 texture layers from the maintained polygon generators and original archived masks. They match the runtime textures byte for byte. The included numeric font matches the first beta's original Grin Pixel Fine font. Other font choices refer to fonts supplied by the client. The ZIP has no extracted game font, third-party sprite or development combat recorder. Tests covered character settings migration, profile sharing, healing and damage rendering, restricted values and command compatibility. Testing was offline.
+
+## Beta publication review for 0.6.19-beta.5
+
+Reviewed the packaged runtime from commit `232f787` on December 5, 2026 against the [CurseForge moderation policies](https://support.curseforge.com/support/solutions/articles/9000197279-moderation-policies), revised October 22, 2026. Reviewed the English listing via its public metadata mirror, the existing project avatar and gameplay gallery from the repository, the release notes and all 40 package entries. The seven new fills derive from the project's existing silhouettes. The package contains numeric spell metadata and credits its pinned source. The development fight recorder and local combat logs are excluded. No issue requiring an upload change was identified.
+
+The archive SHA-256 is `c4ca1b50513bb59d1e94d24b5ec1502d46dffad7bf8a5f0ade12b72e05830007`. The extracted addon passed its Lua 5.1 and 5.4 regression suites and periodic spell tests offline.
