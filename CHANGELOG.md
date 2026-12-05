@@ -1,5 +1,11 @@
 # GrinSplats changelog
 
+## 0.6.19 beta
+
+Choose Thin, Medium or Thick critical outlines independently for damage and healing. Thin is the default. Existing settings and shared profiles retain their selected widths.
+
+The experimental personal damage filter now handles more direct, periodic, channeled and area spells across classes, including ranged auto-attacks. On shared targets, attribution can still be ambiguous. In parties and raids, the new Blizzard damage fallback can show native outgoing numbers when the addon cannot identify a cast recipient.
+
 ## 0.6.18 beta
 
 Open the renamed GrinSplats settings with `/grinsplats`. The previous commands and saved settings still work.

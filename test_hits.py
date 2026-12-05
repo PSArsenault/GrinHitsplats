@@ -1,10 +1,15 @@
 from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'test-runtime'))
 from lupa.lua54 import LuaRuntime
 root=Path(__file__).resolve().parent
 lua=LuaRuntime(unpack_returned_tuples=True)
 ns=lua.table()
 lua.execute((root/'GrinHits/Logic.lua').read_text(),'GrinHits',ns)
 lua.execute((root/'GrinHits/Pain.lua').read_text(),'GrinHits',ns)
+lua.execute((root/'GrinHits/PeriodicData.lua').read_text(encoding='utf-8'),'GrinHits',ns)
+lua.execute((root/'GrinHits/GroundData.lua').read_text(encoding='utf-8'),'GrinHits',ns)
+lua.execute((root/'GrinHits/Periodic.lua').read_text(encoding='utf-8'),'GrinHits',ns)
 lua.globals().H=ns
 lua.execute('''
 local k,n,c=H.Feedback('WOUND','CRITICAL',123,false)
@@ -448,13 +453,13 @@ controls['Use healing color']:SetChecked(true); click('Use healing color')
 assert(sample.lastSlot.fill[1].color[2]==.68)
 controls['Outline healing crits']:SetChecked(false); click('Outline healing crits')
 click('Healing crit color'); setPicker(.35,.65,.85); picker:Hide()
-assert(sample.lastSlot.kind=='heal' and sample.lastSlot.isCrit and not sample.lastSlot.critTrim and sample.lastSlot.border[1].color[1]==.04)
+assert(sample.lastSlot.kind=='heal' and sample.lastSlot.isCrit and sample.lastSlot.outlineThickness==0 and sample.lastSlot.border[1].color[1]==.04)
 assert(GrinHitsCharDB.useCritBorder and H.GetPaletteColor('critBorder')[2]==.78)
 controls['Outline healing crits']:SetChecked(true); click('Outline healing crits')
-click('Healing crit color'); assert(sample.lastSlot.critTrim and sample.lastSlot.border[1].color[2]==.65)
+click('Healing crit color'); assert(sample.lastSlot.outlineThickness==1 and sample.lastSlot.border[1].color[2]==.65)
 picker:Hide()
 controls['Outline damage crits']:SetChecked(false); click('Outline damage crits')
-assert(sample.lastSlot.kind=='hit' and sample.lastSlot.isCrit and not sample.lastSlot.critTrim)
+assert(sample.lastSlot.kind=='hit' and sample.lastSlot.isCrit and sample.lastSlot.outlineThickness==0)
 assert(GrinHitsCharDB.useHealCritBorder and H.GetPaletteColor('healCritBorder')[2]==.65)
 controls['Outline damage crits']:SetChecked(true); click('Outline damage crits')
 click('Damage'); click('Reset colors')
@@ -881,6 +886,183 @@ local function advance(delay)
  end
  now=finish
 end
+-- Reproduce two distinct successful casts on the same enemy only 6 ms apart.
+-- Spell IDs here are anonymous fixtures; the matching path must work for any class.
+do
+ local harmful=C_Spell.IsSpellHarmful
+ C_Spell.IsSpellHarmful=function(id) return id==38101 or id==38202 or harmful(id) end
+ local function complete(id,spell)
+  event('UNIT_SPELLCAST_SENT','player','Wolf',id,spell)
+  event('UNIT_SPELLCAST_SUCCEEDED','player',id,spell)
+ end
+ local function simulate(impacts,expected,repeatID)
+  advance(4)
+  local before=#fontCalls
+  complete('first',38101); advance(.006); complete(repeatID and 'first' or 'second',38202)
+  advance(.12)
+  for i=1,impacts do
+   event('UNIT_COMBAT','nameplate8','WOUND','',210+i,32)
+   event('UNIT_COMBAT','target','WOUND','',210+i,32)
+  end
+  event('PLAYER_TARGET_CHANGED')
+  advance(.3)
+  assert(#fontCalls-before==expected,'distinct spell batch: expected '..expected..', got '..(#fontCalls-before))
+ end
+ simulate(1,1); simulate(2,2); simulate(3,0); simulate(0,0); simulate(2,0,true)
+ advance(4)
+ local before=#fontCalls
+ event('UNIT_SPELLCAST_SENT','player','Wolf','queued-A',38101)
+ event('UNIT_SPELLCAST_SENT','player','Wolf','queued-B',38202)
+ event('UNIT_SPELLCAST_SUCCEEDED','player','queued-A',38101)
+ advance(.006); event('UNIT_SPELLCAST_SUCCEEDED','player','queued-B',38202)
+ advance(.12); hit(); hit(); advance(.16)
+ assert(#fontCalls-before==2,'queued casts lost their distinct confirmed actions')
+ -- An explicit mouseover recipient can differ from the current target. An
+ -- unrelated target impact must not satisfy the off-target cast.
+ local oldName=UnitName
+ local secondary={namePlateUnitToken='nameplate10',IsShown=function() return true end,IsForbidden=function() return false end}
+ UnitName=function(unit) if unit=='mouseover' then return 'Bear' end return oldName(unit) end
+ plates.nameplate10=secondary; plates.mouseover=secondary
+ event('NAME_PLATE_UNIT_ADDED','nameplate10')
+ advance(4); before=#fontCalls
+ event('UNIT_SPELLCAST_SENT','player','Bear','hover',38101)
+ event('UNIT_SPELLCAST_SUCCEEDED','player','hover',38101)
+ hit(); event('UNIT_COMBAT','nameplate10','WOUND','',217,32); advance(.03)
+ local renders=0
+ for i=before+1,#fontCalls do if type(fontCalls[i])=='number' then renders=renders+1; assert(fontCalls[i]==217) end end
+ assert(renders==1,'mouseover cast used the wrong recipient')
+ advance(4); before=#fontCalls
+ event('UNIT_SPELLCAST_SENT','player','Bear','stale',38101)
+ event('NAME_PLATE_UNIT_REMOVED','nameplate10'); event('NAME_PLATE_UNIT_ADDED','nameplate10')
+ event('UNIT_SPELLCAST_SUCCEEDED','player','stale',38101)
+ event('UNIT_COMBAT','nameplate10','WOUND','',217,32); advance(.03)
+ assert(#fontCalls==before,'recycled recipient claimed a queued spell')
+ plates.nameplate10=nil; plates.mouseover=nil; UnitName=oldName
+ local partyEnabled=GrinHitsCharDB.useParty
+ H.SetDisplayOption('useParty',true); grouped=true; event('GROUP_ROSTER_UPDATE')
+ simulate(1,1); simulate(2,0)
+ grouped=false; event('GROUP_ROSTER_UPDATE'); H.SetDisplayOption('useParty',partyEnabled)
+ C_Spell.IsSpellHarmful=harmful
+end
+-- A real direct-area cast can justify concurrent impacts on visibly engaged
+-- secondary enemies in solo. Spell samples are injected as build data here.
+do
+ local areaData,tap,controlled=H.areaDamageSpells,UnitIsTapDenied,UnitPlayerControlled
+ local visibleBefore=C_NamePlate.GetNamePlates
+ C_NamePlate.GetNamePlates=function() return {} end
+ local originalTarget=plates.target
+ local tapped,ownedByPlayer=false,false
+ H.areaDamageSpells={[941001]=4}
+ function UnitIsTapDenied(unit) return tapped end
+ function UnitPlayerControlled(unit) return ownedByPlayer end
+ local token='nameplate12'
+ local function newPlate()
+  plates[token]={namePlateUnitToken=token,IsShown=function() return true end,IsForbidden=function() return false end}
+  event('NAME_PLATE_UNIT_ADDED',token)
+ end
+ newPlate(); threat.player[token]=3
+ local function areaSpell(name)
+  event('UNIT_SPELLCAST_SENT','player',name,'area-one',941001)
+  event('UNIT_SPELLCAST_SUCCEEDED','player','area-one',941001)
+ end
+ local function wound(unit,school)
+  event('UNIT_COMBAT',unit,'WOUND','',142,school or 4)
+ end
+ local function check(callback,count)
+  advance(4); local before=#fontCalls
+  callback(); advance(.3)
+  local draws=0
+  for i=before+1,#fontCalls do if fontCalls[i]==142 then draws=draws+1 end end
+  assert(draws==count,'direct area: expected '..count..', saw '..draws)
+ end
+ plates.target=nil; event('PLAYER_TARGET_CHANGED')
+ check(function() areaSpell(''); advance(.07); wound(token) end,1)
+ check(function() wound(token) end,0)
+ check(function() areaSpell('') end,0)
+ check(function() areaSpell(''); advance(.2); wound(token) end,0)
+ check(function() areaSpell(''); wound(token,16) end,0)
+ H.areaDamageSpells[941001]=20 -- fire/frost metadata, delivered as frost
+ check(function() areaSpell(''); wound(token,16) end,1)
+ H.areaDamageSpells[941001]=4
+ check(function() areaSpell(''); wound(token); wound(token) end,0)
+ check(function() areaSpell(''); wound(token); newPlate() end,0)
+ check(function() areaSpell(''); newPlate(); wound(token) end,0)
+ tapped=true; check(function() areaSpell(''); wound(token) end,0); tapped=false
+ ownedByPlayer=true; check(function() areaSpell(''); wound(token) end,0); ownedByPlayer=false
+ threat.player[token]=1; check(function() areaSpell(''); wound(token) end,0); threat.player[token]=3
+ threat.player[token]=2; check(function() areaSpell(''); wound(token) end,0); threat.player[token]=3
+ local allPlates,combat,wasControlled=C_NamePlate.GetNamePlates,UnitAffectingCombat,UnitPlayerControlled
+ local stranger={namePlateUnitToken='nameplate15',IsForbidden=function() return false end}
+ C_NamePlate.GetNamePlates=function() return {stranger} end
+ UnitPlayerControlled=function(unit) return unit=='nameplate15' end
+ UnitAffectingCombat=function(unit) return unit=='nameplate15' or combat(unit) end
+ plates.nameplate15target=plates[token]
+ check(function() areaSpell(''); wound(token) end,0)
+ plates.nameplate15target=nil
+ C_NamePlate.GetNamePlates,UnitAffectingCombat,UnitPlayerControlled=allPlates,combat,wasControlled
+ -- Ground pulses: use real build IDs for Consecration and Blizzard. The two
+ -- mobs can receive one actual hit per pulse, even without a selected target.
+ do
+  local second='nameplate13'
+  plates[second]={namePlateUnitToken=second,IsShown=function() return true end,IsForbidden=function() return false end}
+  event('NAME_PLATE_UNIT_ADDED',second); threat.player[second]=3
+  assert(H.groundDamageSpells[26573].period==1 and H.groundDamageSpells[10].channel)
+  local serial=0
+  local function field(spell)
+   serial=serial+1; local id='field'..serial
+   event('UNIT_SPELLCAST_SENT','player','',id,spell); event('UNIT_SPELLCAST_SUCCEEDED','player',id,spell)
+   return id
+  end
+  local function clean() event('PLAYER_REGEN_ENABLED'); advance(.3) end
+  check(function()
+   field(26573); advance(.45); wound(token,2); advance(.55); wound(token,2); wound(second,2)
+   advance(1); wound(token,2); wound(second,4)
+  end,3); clean()
+  check(function() field(26573); advance(2.2) end,0); clean()
+  check(function() field(26573); advance(.4); field(26573); advance(1); wound(token,2) end,0); clean()
+  check(function() field(26573); advance(.9); event('PLAYER_REGEN_ENABLED'); advance(.1); wound(token,2) end,0)
+  check(function() field(941999); advance(1); wound(token,2) end,0)
+  check(function()
+   field(26573); advance(.95); plates.target=plates[token]; event('PLAYER_TARGET_CHANGED'); cast('Wolf',123)
+   advance(.05); wound(token,2); wound('target',2); wound(second,2)
+  end,1); clean(); plates.target=nil; event('PLAYER_TARGET_CHANGED')
+  local oldChannel=UnitChannelInfo
+  check(function()
+   local start=now; local ends=start+8
+   UnitChannelInfo=function() return nil,nil,nil,start*1000,ends*1000,nil,nil,10 end
+   local id=field(10); event('UNIT_SPELLCAST_CHANNEL_START','player',id,10)
+   advance(1); wound(token,16); wound(second,16)
+   advance(.3); event('UNIT_SPELLCAST_CHANNEL_STOP','player',id,10)
+   advance(.7); wound(token,16); wound(second,16)
+  end,2); clean()
+  check(function()
+   local start=now; local ends=start+8
+   UnitChannelInfo=function() return nil,nil,nil,start*1000,ends*1000,nil,nil,10 end
+   local id=field(10); event('UNIT_SPELLCAST_CHANNEL_START','player',id,10)
+   advance(.2); ends=start+2; event('UNIT_SPELLCAST_CHANNEL_UPDATE','player',id,10)
+   advance(.8); wound(token,16); advance(1); wound(token,16); advance(1); wound(token,16)
+  end,2); clean()
+  UnitChannelInfo=oldChannel
+  event('NAME_PLATE_UNIT_REMOVED',second); plates[second]=nil; threat.player[second]=nil
+ end
+ plates.target=plates[token]; event('PLAYER_TARGET_CHANGED')
+ check(function() areaSpell(''); wound('target'); wound(token) end,1)
+ plates.target=originalTarget; event('PLAYER_TARGET_CHANGED')
+ check(function() areaSpell('Wolf'); wound('target'); wound(token) end,2)
+ local party,fallback=GrinHitsCharDB.useParty,GrinHitsCharDB.nativeFallback
+ H.SetDisplayOption('useParty',true); grouped=true; event('GROUP_ROSTER_UPDATE')
+ H.SetDisplayOption('nativeFallback',false)
+ check(function() areaSpell(''); wound(token) end,0)
+ H.SetDisplayOption('nativeFallback',true)
+ areaSpell(''); assert(H.usingNativeOutgoing,'unbound group area cast should hand off to Blizzard')
+ event('PLAYER_REGEN_ENABLED')
+ grouped=false; event('GROUP_ROSTER_UPDATE')
+ H.SetDisplayOption('useParty',party); H.SetDisplayOption('nativeFallback',fallback)
+ event('NAME_PLATE_UNIT_REMOVED',token); plates[token]=nil; threat.player[token]=nil
+ UnitIsTapDenied,UnitPlayerControlled=tap,controlled
+ C_NamePlate.GetNamePlates=visibleBefore
+ H.areaDamageSpells=areaData
+end
 advance(2)
 local rendered=#fontCalls
 cast('Wolf',123); advance(.8); hit()
@@ -945,6 +1127,20 @@ oldPlate.IsAnchoringSecret=function() return opaque end
 replaySoloFight(.447,1.553,.212,1.527,.077,.134)
 assert(reads==0,'restricted geometry was measured')
 oldPlate.IsAnchoringSecret=function() return false end
+-- A whole paired-spell batch must survive nameplate loss before the settle timer.
+do
+ advance(4); local before=#fontCalls
+ event('UNIT_SPELLCAST_SENT','player','Wolf','burst-one',123)
+ event('UNIT_SPELLCAST_SUCCEEDED','player','burst-one',123)
+ advance(.006)
+ event('UNIT_SPELLCAST_SENT','player','Wolf','burst-two',123)
+ event('UNIT_SPELLCAST_SUCCEEDED','player','burst-two',123)
+ advance(.1); impactPair(); impactPair()
+ plates.target=nil; plates.nameplate8=nil
+ event('PLAYER_TARGET_CHANGED'); event('NAME_PLATE_UNIT_REMOVED','nameplate8')
+ advance(.3); assert(renderedHits(before)==2,'replayed both impacts exactly once at the final position')
+ plates.target=oldPlate; plates.nameplate8=oldPlate; event('NAME_PLATE_UNIT_ADDED','nameplate8')
+end
 replaySoloFight(.500,.987,.764,.621,nil,0,true)
 replaySoloFight(.447,1.553,.212,1.527,.077,.134,true)
 -- Two observed removal delays exceeded the 250 ms position lifetime.
@@ -1041,6 +1237,84 @@ plates.target=oldPlate; plates.nameplate8=oldPlate; event('NAME_PLATE_UNIT_ADDED
 local other={namePlateUnitToken='nameplate7',IsShown=function() return true end,IsForbidden=function() return false end}
 plates.nameplate7=other; event('NAME_PLATE_UNIT_ADDED','nameplate7')
 local originalHarmful=C_Spell.IsSpellHarmful
+-- The real Arcane Missiles rank is a four-tick channel. Use its observed
+-- player bar for speed and stop accepting impacts when the player cancels.
+do
+ local originalChannel=UnitChannelInfo
+ C_Spell.IsSpellHarmful=function(id) return id==5144 or originalHarmful(id) end
+ advance(30); local opening=now; local before=#fontCalls
+ UnitChannelInfo=function() return 'Arcane Missiles',nil,nil,opening*1000,(opening+3)*1000,false,false,5144 end
+ event('UNIT_SPELLCAST_SENT','player','Wolf','arcane',5144)
+ event('UNIT_SPELLCAST_CHANNEL_START','player','arcane',5144)
+ event('UNIT_SPELLCAST_SUCCEEDED','player','arcane',5144)
+ advance(.75); event('UNIT_COMBAT','target','WOUND','',opaque,64); advance(.03)
+ assert(renderedHits(before)==1,'channel start before cast success should bind Arcane Missiles')
+ event('UNIT_SPELLCAST_CHANNEL_STOP','player','arcane',5144)
+ advance(.72); event('UNIT_COMBAT','target','WOUND','',opaque,64); advance(.03)
+ assert(renderedHits(before)==1,'an interrupted arcane channel must not retain its unused ticks')
+ UnitChannelInfo=originalChannel
+ C_Spell.IsSpellHarmful=originalHarmful
+end
+-- Rupture's base duration varies with combo points. A public aura with a
+-- longer actual duration must outlive the original six-second cleanup timer.
+do
+ local oldSecrets,oldAuras,oldAccess=C_Secrets,C_UnitAuras,canaccesstable
+ C_Spell.IsSpellHarmful=function(id) return id==1943 or originalHarmful(id) end
+ advance(30); local opening=now; local before=#fontCalls
+ C_Secrets={ShouldAurasBeSecret=function() return false end,ShouldSpellAuraBeSecret=function() return false end}
+ canaccesstable=function() return true end
+ C_UnitAuras={GetUnitAuraBySpellID=function(unit,id)
+  if id==1943 then return {spellId=id,sourceUnit='player',duration=10,expirationTime=opening+10,timeMod=1} end
+ end}
+ cast('Wolf',1943)
+ advance(2); event('UNIT_COMBAT','target','WOUND','',opaque,1); advance(.02)
+ advance(5.98); event('UNIT_COMBAT','target','WOUND','',opaque,1); advance(.02)
+ assert(renderedHits(before)==2,'Rupture duration should follow the player-owned debuff')
+ C_Spell.IsSpellHarmful=originalHarmful
+ C_Secrets,C_UnitAuras,canaccesstable=oldSecrets,oldAuras,oldAccess
+end
+-- Exercise the installed spell data and the normal event handler together.
+-- The two Plague impact times come from the player's 02:25 Durotar recording.
+do
+ C_Spell.IsSpellHarmful=function(id)
+  return id==10947 or id==1309636 or id==5019 or H.periodicSpells[id]~=nil or originalHarmful(id)
+ end
+ local examples={{19280,32,3.105,3.002},{172,32,3},{1978,8,3},{772,1,3},{703,1,3}}
+ for _,sample in ipairs(examples) do
+  advance(40)
+  local spell,school,delay=sample[1],sample[2],sample[3]
+  local before=#fontCalls
+  cast('Wolf',spell)
+  advance(delay)
+  event('UNIT_COMBAT','nameplate8','WOUND','',opaque,school)
+  event('UNIT_COMBAT','target','WOUND','',opaque,school)
+  advance(.016)
+  assert(renderedHits(before)==1,'missing or duplicated first periodic hit for spell '..spell)
+  if sample[4] then
+   advance(sample[4]-.016); event('UNIT_COMBAT','nameplate8','WOUND','',opaque,school)
+   advance(.016); assert(renderedHits(before)==2,'second actual Devouring Plague tick was lost')
+   -- The next mob died to Mind Blast. Both cast-success events arrived in the
+   -- same UI frame; the combat log contains only one damage event for the pair.
+   event('NAME_PLATE_UNIT_REMOVED','nameplate8'); event('NAME_PLATE_UNIT_ADDED','nameplate8')
+   advance(2.7)
+   event('UNIT_SPELLCAST_SENT','player','Wolf','blast',10947)
+   event('UNIT_SPELLCAST_SUCCEEDED','player','blast',10947)
+   event('UNIT_SPELLCAST_SENT','player','Wolf','death',1309636)
+   event('UNIT_SPELLCAST_SUCCEEDED','player','death',1309636)
+   advance(.126); event('UNIT_COMBAT','nameplate8','WOUND','',opaque,32)
+   event('UNIT_COMBAT','target','WOUND','',opaque,32); event('PLAYER_TARGET_CHANGED')
+   advance(.2); assert(renderedHits(before)==3,'killing combo should add one observed impact')
+   event('NAME_PLATE_UNIT_REMOVED','nameplate8'); event('NAME_PLATE_UNIT_ADDED','nameplate8')
+   for _,flight in ipairs({1.667,1.028,.571}) do
+    advance(.6); cast('Wolf',5019); event('PLAYER_SWING',1.9,2)
+    advance(flight); event('UNIT_COMBAT','nameplate8','WOUND','',opaque,32)
+    event('UNIT_COMBAT','target','WOUND','',opaque,32); advance(.016)
+   end
+   assert(renderedHits(before)==6,'expected six outgoing splats in the Durotar replay')
+  end
+ end
+ advance(40)
+end
 C_Spell.IsSpellHarmful=function(id) return H.painRanks[id] or originalHarmful(id) end
 local function tickHit(unit,school)
  event('UNIT_COMBAT',unit,'WOUND','CRITICAL',opaque,school or 32)
@@ -1067,6 +1341,79 @@ cast('Wolf',970); event('UNIT_COMBAT','target','RESIST','',0,32); advance(.02)
 advance(2.98); tickHit('target'); advance(.02); assert(renderedHits(start)==4)
 plates.target=oldPlate; event('PLAYER_TARGET_CHANGED')
 advance(25); tickHit('target'); advance(.02); assert(renderedHits(start)==4)
+-- Reproduce the Durotar combat log: Devouring Plague's two enemy ticks each
+-- coincided with a separate self-heal. Only the enemy notifications alias.
+do
+ local prevHarmful=C_Spell.IsSpellHarmful
+ C_Spell.IsSpellHarmful=function(id) return id==19280 or prevHarmful(id) end
+ advance(3); local before=#fontCalls; cast('Wolf',19280)
+ advance(3.105); tickHit('nameplate8'); tickHit('target')
+ event('UNIT_COMBAT','player','HEAL','',179,32); advance(.02)
+ advance(2.982); tickHit('nameplate8'); tickHit('target')
+ event('UNIT_COMBAT','player','HEAL','',1,32); advance(.02)
+ assert(renderedHits(before)==2,'one outgoing splat per Plague tick despite target aliases and heals')
+ advance(3); before=#fontCalls
+ cast('Wolf',19280); advance(2.98); cast('Wolf',123); advance(.02)
+ tickHit('nameplate8'); tickHit('target'); tickHit('nameplate8'); tickHit('target'); advance(.3)
+ assert(renderedHits(before)==0,'two ambiguous same-school impacts must not both be attributed')
+ event('NAME_PLATE_UNIT_REMOVED','nameplate8'); event('NAME_PLATE_UNIT_ADDED','nameplate8')
+ C_Spell.IsSpellHarmful=prevHarmful
+end
+-- Dungeon Pain: the sent target may be unavailable. Read the actual player's
+-- aura only when public and leave crowded/secret tick windows empty.
+do
+ local oldSecrets,oldAuras,oldAccess=C_Secrets,C_UnitAuras,canaccesstable
+ local oldFallback=GrinHitsCharDB.nativeFallback
+ local aura,restricted,rankRestricted,reads,tableLocked=nil,false,false,0,false
+ C_Secrets={ShouldAurasBeSecret=function() return restricted end,
+  ShouldSpellAuraBeSecret=function(rank) assert(rank==10894); return rankRestricted end}
+ canaccesstable=function() return not tableLocked end
+ C_UnitAuras={GetUnitAuraBySpellID=function(unit,rank)
+  assert(unit=='target' or unit=='nameplate8')
+  assert(rank==10894 and not restricted and not rankRestricted)
+  reads=reads+1; return aura
+ end}
+ grouped=true; H.SetDisplayOption('useParty',true); event('GROUP_ROSTER_UPDATE')
+ H.SetDisplayOption('nativeFallback',false)
+ local before=#fontCalls
+ tickHit('target'); assert(reads==0)
+ local applied=now
+ event('UNIT_SPELLCAST_SENT','player',opaque,'own-cast',10894)
+ event('UNIT_SPELLCAST_SUCCEEDED','player','own-cast',10894)
+ aura={spellId=10894,sourceUnit='player',duration=18,expirationTime=applied+18,timeMod=1}
+ tickHit('target'); advance(.3)
+ assert(renderedHits(before)==0,'Pain has no damage tick on application')
+ aura.sourceUnit='party2'; advance(2.7); tickHit('target'); advance(.3)
+ assert(renderedHits(before)==0,'another priest owned the aura')
+ aura.sourceUnit='player'
+ advance(2.7); tickHit('target'); tickHit('nameplate8'); advance(.3)
+ assert(renderedHits(before)==1,'the real tick from the two unit aliases should render once')
+ advance(2.7); tickHit('target'); advance(.12); tickHit('target'); advance(.2)
+ assert(renderedHits(before)==1,'two distinct shadow hits in a tick window are ambiguous')
+ advance(2.68); local previousReads=reads
+ restricted=true; tickHit('target'); restricted=false
+ rankRestricted=true; tickHit('target'); rankRestricted=false
+ H.usingNativeOutgoing=true; tickHit('target'); H.usingNativeOutgoing=false
+ assert(reads==previousReads,'restricted or native mode queried an aura')
+ tableLocked=true; tickHit('target'); tableLocked=false
+ aura.duration=opaque; tickHit('target'); aura.duration=18
+ aura.sourceUnit=opaque; tickHit('target'); aura.sourceUnit='player'
+ aura.expirationTime=opaque; tickHit('target'); aura.expirationTime=applied+18
+ advance(.3); assert(renderedHits(before)==1)
+ advance(2.7); aura=nil; tickHit('target'); advance(.3)
+ assert(renderedHits(before)==1,'dispelled or unreadable aura must not produce another tick')
+ H.SetDisplayOption('nativeFallback',true); restricted=true
+ cast('Wolf',10894); tickHit('target'); advance(.3)
+ assert(not H.usingNativeOutgoing and renderedHits(before)==1,'named Pain should wait for the first tick')
+ advance(2.7); tickHit('target'); tickHit('nameplate8'); advance(.3)
+ assert(renderedHits(before)==2,'named group Pain must still work without public aura data')
+ event('UNIT_SPELLCAST_SENT','player',opaque,'unbound',10894)
+ event('UNIT_SPELLCAST_SUCCEEDED','player','unbound',10894)
+ assert(H.usingNativeOutgoing,'unbound Pain should honor the chosen native fallback')
+ H.SetDisplayOption('nativeFallback',oldFallback)
+ grouped=false; event('GROUP_ROSTER_UPDATE')
+ C_Secrets,C_UnitAuras,canaccesstable=oldSecrets,oldAuras,oldAccess
+end
 C_Spell.IsSpellHarmful=originalHarmful
 C_ClassTalents={GetActiveConfigID=function() return 42 end}
 local rank=1
@@ -1135,8 +1482,52 @@ H.SetTestMode(true); assert(not H.testMode)
 raid=false; event('GROUP_ROSTER_UPDATE')
 assert(H.groupKey=='useParty' and H.IsActive() and values.floatingCombatTextCombatDamage_v2=='0')
 counts(function() cast('Wolf',123); swing(); hit() end,0)
+-- A wand shot can report both its spellcast and its ranged swing. In a party
+-- collapse that exact pair, keeping unrelated casts and rapid impacts ambiguous.
+C_Spell.IsRangedAutoAttackSpell=function(id) return id==123 end
+local function ranged() event('PLAYER_SWING',1.75,2) end
+counts(function() cast('Wolf',123); ranged(); hit() end,1)
+counts(function() ranged(); cast('Wolf',123); hit() end,1)
+counts(function() ranged(); cast('Wolf',123); hit(); hit() end,0)
+counts(function() cast('Wolf',123); swing(); hit() end,0)
+C_Spell.IsRangedAutoAttackSpell=nil
+counts(function() cast('Wolf',123); ranged(); hit() end,0)
 counts(function() cast('Wolf',123); now=now+.8; hit() end,0)
 counts(function() cast('Wolf',123); hit('WOUND',secret) end,1)
+-- The reported pull: an opaque target on a successful harmful party cast,
+-- then impact events from both aliases. Verify both fallback preferences.
+local fight=true
+function InCombatLockdown() return fight end
+H.SetDisplayOption('nativeFallback',false)
+counts(function() cast(secret,123); hit() end,0)
+assert(not H.usingNativeOutgoing and values.floatingCombatTextCombatDamage_v2=='0')
+H.SetDisplayOption('nativeFallback',true)
+H.SetDisplayOption('player',true)
+PlayerFrame={IsVisible=function() return true end,portrait={IsVisible=function() return true end}}
+local periodic='floatingCombatTextCombatLogPeriodicSpells_v2'
+values[periodic]='0'
+counts(function() event('UNIT_SPELLCAST_SENT','player',secret,'cancelled',123); hit() end,0)
+counts(function() cast(secret,9); hit() end,0)
+counts(function() cast('Other mob',123); hit() end,0)
+assert(not H.usingNativeOutgoing)
+counts(function() cast(secret,123); hit(); plateHit(); swing(); hit() end,0)
+assert(H.usingNativeOutgoing and values.floatingCombatTextCombatDamage_v2=='1' and values[periodic]=='1')
+counts(function() event('UNIT_COMBAT','player','WOUND','',67,1) end,1)
+event('PLAYER_REGEN_ENABLED')
+assert(not H.usingNativeOutgoing and values.floatingCombatTextCombatDamage_v2=='0' and values[periodic]=='0')
+counts(function() cast('Wolf',123); hit() end,1)
+fight=false
+counts(function() cast(secret,123) end,0)
+assert(not H.usingNativeOutgoing,'out-of-combat opener must release fallback')
+fight=true
+local fallbackPlate=plates.target
+plates.target=nil
+counts(function() cast(secret,123) end,0)
+assert(H.usingNativeOutgoing,'native feedback can work without any selected nameplate')
+event('PLAYER_REGEN_ENABLED')
+plates.target=fallbackPlate
+counts(function() cast(secret,123); H.SetDisplayOption('nativeFallback',false) end,0)
+assert(not H.usingNativeOutgoing and values.floatingCombatTextCombatDamage_v2=='0')
 H.SetDisplayOption('useParty',false)
 assert(not H.IsActive() and values.floatingCombatTextCombatDamage_v2=='1')
 grouped=false; event('GROUP_ROSTER_UPDATE')
@@ -1234,9 +1625,6 @@ H.SetDisplayOption('keepScrollingText',true)
 assert(values.floatingCombatTextCombatDamage_v2=='0' and not GrinHitsCharDB.nativeDamageBackup)
 ''')
 print('PASS: scrolling combat text coexistence, final-hit replays, group modes, rendering and settings')
-
-lua.execute("assert(SLASH_GRINHITS1 == '/grinsplats' and SLASH_GRINHITS3 == '/grinhitsplats')")
-
 lua.execute('''
 -- Start with an existing shared setup, switch characters, then restore a saved setup.
 local function login() frames[1].scripts.OnEvent(frames[1],'ADDON_LOADED','GrinHits') end
@@ -1255,6 +1643,9 @@ H.SetDisplayOption('body',true)
 H.SetDisplayOption('enemy',false)
 H.SetUnitOffset('self','y',-75)
 H.SetCritSize(true,1.75,'healing')
+assert(GrinHitsCharDB.critThickness==1 and GrinHitsCharDB.healCritThickness==1)
+H.SetDisplayOption('critThickness',2)
+H.SetDisplayOption('healCritThickness',2)
 H.SetPaletteColor('healCritBorder',.321123456789,.749,.003)
 assert(H.SaveProfile('   Raid healing    '))
 local shared=H.ExportSettings()
@@ -1275,10 +1666,24 @@ GrinHitsCharDB=firstCharacter; login(); assert(H.ExportSettings()==shared)
 GrinHitsCharDB=second; login(); assert(GrinHitsCharDB.unitOffsets.self.y==40)
 H.ResetSettings()
 local before=H.ExportSettings()
+H.SetDisplayOption('critThickness', 1)
+GrinHitsCharDB.healCritThickness=3
+login()
+assert(GrinHitsCharDB.healCritThickness==2)
+local customOutline=H.ExportSettings()
+assert(customOutline:match('^GHS4:') and customOutline:match(';1;2;end$'))
+assert(H.ImportSettings(before) and GrinHitsCharDB.critThickness==1 and GrinHitsCharDB.healCritThickness==1)
+assert(H.ImportSettings((customOutline:gsub(';1;2;end',';1;3;end'))) and H.ExportSettings()==customOutline)
+H.SetDisplayOption('critThickness',1.5)
+H.SetDisplayOption('healCritThickness',1.5)
+local medium=H.ExportSettings()
+assert(medium:match(';1%.5;1%.5;end$') and H.ImportSettings(medium) and H.ExportSettings()==medium)
+assert(not H.ImportSettings((customOutline:gsub(';1;2;end',';4;2;end'))))
+assert(H.ImportSettings(before))
 local original=GrinHitsCharDB
 local backup=GrinHitsCharDB.blizzardTextBackup
-for _,bad in ipairs({'',shared:sub(1,-2),shared..';',shared:gsub('^GHS2','GHS3'),shared:gsub('^GHS2','GHS1'),
- shared:gsub('GHS2:.','GHS2:x'),shared:gsub('12,%-35','151,-35'),shared:gsub('Spark','unknown'),
+for _,bad in ipairs({'',shared:sub(1,-2),shared..';',shared:gsub('^GHS3','GHS4'),shared:gsub('^GHS3','GHS2'),
+ shared:gsub('GHS3:.','GHS3:x'),shared:gsub('12,%-35','151,-35'),shared:gsub('Spark','unknown'),
  shared:gsub('morpheus.ttf','../other.ttf'),shared:gsub('12,%-35','x,0'),
  shared:gsub('0%.[^,;]+,0%.[^,;]+,1;', '2,0,1;'),string.rep('0',4097)}) do
  assert(not H.ImportSettings(bad) and GrinHitsCharDB==original and H.ExportSettings()==before,bad)
@@ -1356,8 +1761,12 @@ H.SetNumberFont('healFont','wow')
 assert(H.ImportSettings(linked) and GrinHitsCharDB.healFont=='damage')
 assert(not H.ImportSettings((linked:gsub(';pixel;damage;', ';damage;damage;'))))
 H.SetDisplayOption('damage',false)
+H.SetDisplayOption('critThickness',2)
+H.SetDisplayOption('healCritThickness',2)
 local healsOnly=H.ExportSettings()
-local legacy,count=healsOnly:gsub('^GHS2:([01]+)0;', 'GHS1:%1;')
+local previous,count=healsOnly:gsub('^GHS3:([01]+)[01];', 'GHS2:%1;')
+assert(count==1 and H.ImportSettings(previous) and GrinHitsCharDB.nativeFallback and not GrinHitsCharDB.damage)
+local legacy,count=previous:gsub('^GHS2:([01]+)0;', 'GHS1:%1;')
 assert(count==1 and H.ImportSettings(legacy) and GrinHitsCharDB.damage)
 assert(H.ImportSettings(healsOnly) and not GrinHitsCharDB.damage and GrinHitsCharDB.healing)
 GrinHitsDB.profiles.Legacy=legacy

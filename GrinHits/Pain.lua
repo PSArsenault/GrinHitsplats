@@ -3,6 +3,7 @@ local _, H = ...
 H.painRanks={[589]=true,[594]=true,[970]=true,[992]=true,[2767]=true,
     [10892]=true,[10893]=true,[10894]=true}
 
+
 -- Find Improved Shadow Word: Pain in the player's active talents. Cache its node,
 -- then read the current rank when casting, including after a respec.
 local cachedConfig,cachedNode

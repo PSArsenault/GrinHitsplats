@@ -1,10 +1,10 @@
 local _, H = ...
 
--- GHS2 appends damage visibility to the original GHS1 flag order.
+-- New boolean options append to the existing profile flag order.
 local flags = {
     'enabled', 'player', 'friendly', 'healing', 'largeCrits', 'schoolColors', 'otherFights',
     'useSolo', 'useParty', 'useRaid', 'personalOnly', 'zeroAvoids', 'keepScrollingText',
-    'useHealColor', 'useCritBorder', 'useHealCritBorder', 'largeHealCrits', 'damage',
+    'useHealColor', 'useCritBorder', 'useHealCritBorder', 'largeHealCrits', 'damage', 'nativeFallback',
 }
 local choices = {'target', 'selfAnchor', 'style', 'healStyle', 'damageFont', 'healFont'}
 local ranges = {{'scale', .6, 2}, {'critScale', 1, 2}, {'healCritScale', 1, 2}, {'plateOffset', -150, 150}}
@@ -33,7 +33,12 @@ function H.ExportSettings()
         parts[#parts + 1] = type(pos) == 'table' and type(pos.x) == 'number' and type(pos.y) == 'number'
             and numberText(pos.x) .. ',' .. numberText(pos.y) or '-'
     end
-    return 'GHS2:' .. table.concat(parts, ';') .. ';end'
+    if db.critThickness ~= 2 or db.healCritThickness ~= 2 then
+        parts[#parts + 1] = db.critThickness
+        parts[#parts + 1] = db.healCritThickness
+        return 'GHS4:' .. table.concat(parts, ';') .. ';end'
+    end
+    return 'GHS3:' .. table.concat(parts, ';') .. ';end'
 end
 
 local function validChoice(key, value)
@@ -64,13 +69,14 @@ end
 
 local function decode(text)
     if type(text) ~= 'string' or #text > 4096 then return end
-    local version, payload = text:match('^%s*GHS([12]):([^%c]+);end%s*$')
+    local version, payload = text:match('^%s*GHS([1234]):([^%c]+);end%s*$')
     if not payload then return end
     local parts = {}
     for token in (payload .. ';'):gmatch('(.-);') do parts[#parts + 1] = token end
-    if #parts ~= 1 + #choices + #ranges + #groups + #colors + #legacyAnchors then return end
+    if #parts ~= 1 + #choices + #ranges + #groups + #colors + #legacyAnchors + (version == '4' and 2 or 0) then return end
     local bits = parts[1]
     if version == '1' then bits = bits .. '1' end
+    if version == '1' or version == '2' then bits = bits .. '1' end
     if #bits ~= #flags or bits:find('[^01]') then return end
     local db = {palette={}, unitOffsets={}, positions={}}
     for i, key in ipairs(flags) do db[key] = bits:sub(i, i) == '1' end
@@ -107,6 +113,11 @@ local function decode(text)
             if not pos then return end
             db.positions[key] = pos
         end
+    end
+    for _, key in ipairs({'critThickness', 'healCritThickness'}) do
+        local value = version == '4' and take() or '2'
+        if value ~= '1.5' and not value:match('^[123]$') then return end
+        db[key] = math.min(tonumber(value), 2)
     end
     return db
 end

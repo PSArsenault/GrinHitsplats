@@ -2,12 +2,15 @@
 ## Title: GrinSplats
 ## Notes: Customizable pixel hitsplats for damage, healing and avoided attacks.
 ## Author: Grinikth
-## Version: 0.6.18
+## Version: 0.6.19
 ## SavedVariables: GrinHitsDB
 ## SavedVariablesPerCharacter: GrinHitsCharDB
 ## IconTexture: Interface\Icons\Ability_Warrior_SavageBlow
 Logic.lua
 Pain.lua
+PeriodicData.lua
+GroundData.lua
+Periodic.lua
 BlizzardText.lua
 Profiles.lua
 GrinHits.lua

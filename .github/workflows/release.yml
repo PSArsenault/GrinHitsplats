@@ -36,8 +36,9 @@ jobs:
           python release.py --ref "$RELEASE_REF"
           mkdir -p "$RUNNER_TEMP/grinhits-tests"
           unzip -q dist/*.zip -d "$RUNNER_TEMP/grinhits-tests"
-          cp test_hits.py "$RUNNER_TEMP/grinhits-tests/"
+          cp test_hits.py test_periodic.py "$RUNNER_TEMP/grinhits-tests/"
           cd "$RUNNER_TEMP/grinhits-tests"
+          python test_periodic.py
           python test_hits.py
           python -c "import runpy,sys; from lupa import lua51; sys.modules['lupa.lua54'] = lua51; runpy.run_path('test_hits.py',run_name='__main__')"
       - uses: actions/upload-artifact@v4

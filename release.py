@@ -33,7 +33,7 @@ def build(ref):
     scripts = [line for line in toc.splitlines() if line and not line.startswith("#")]
     files = [TOC, *scripts, "GrinPixelNumbersFine.ttf"]
     files.extend(style + layer + ".tga" for style in ("Splat", "Classic", "Round", "Star", "Heal", "Spark", "Heart")
-                 for layer in ("Fill", "CritFill", "Border"))
+                 for layer in ("Fill", "MediumFill", "CritFill", "Border"))
     if any(name != Path(name).name for name in files) or set(files) != {p.name for p in ADDON.iterdir()}:
         raise ValueError("Unexpected or missing addon files. Review the package contents.")
     path = ROOT / "dist" / f"GrinSplats-{version}.zip"

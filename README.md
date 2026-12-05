@@ -10,7 +10,7 @@ Choose a number font in **Damage**. Healing defaults to **Same as Damage hitspla
 
 In **Healing hitsplats**, choose **Plus** (default), **Spark**, or **Heart**. Healing defaults to purple. Turn off **Use healing color** for a neutral gray fill. The healing swatch stays editable either way.
 
-Damage and healing each have their own critical border, border color, and optional size increase. Both border colors stay editable when their outlines are off. Critical hits and heals draw in front. **General** controls the normal size and lets you reset all colors.
+Damage and healing each have their own critical border width (Thin, Medium or Thick), border color, and optional size increase. Both border colors stay editable when their outlines are off. Critical hits and heals draw in front. **General** controls the normal size and lets you reset all colors.
 
 | Shaded (default) | Stepped | Starburst | Round |
 | --- | --- | --- | --- |

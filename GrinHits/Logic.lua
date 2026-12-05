@@ -3,6 +3,18 @@ function H.Plain(v)
     if issecretvalue and issecretvalue(v) then return nil end
     return v
 end
+-- A combined school (e.g. Shadowflame) can resolve using one of its schools.
+function H.SchoolMatches(expected,reported)
+    expected,reported=H.Plain(expected),H.Plain(reported)
+    if type(expected)~='number' or type(reported)~='number' or reported<1 or expected>127 or reported>expected then return false end
+    if reported%1~=0 or expected%1~=0 then return false end
+    if expected==reported then return true end
+    while reported>0 do
+        if reported%2==1 and expected%2==0 then return false end
+        reported,expected=math.floor(reported/2),math.floor(expected/2)
+    end
+    return true
+end
 function H.GroupKey()
     if LE_PARTY_CATEGORY_INSTANCE then
         if H.Plain(IsInRaid(LE_PARTY_CATEGORY_INSTANCE)) then return 'useRaid' end
